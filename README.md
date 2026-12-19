@@ -239,6 +239,28 @@ another feature, add its name to `FEATURES`, put `requireFeature('<name>')` on i
 
 Without a tunnel, the CLI does the main things: `npm run admin -- users`, `npm run admin -- enable alice hunts`.
 
+## Game plugin
+
+A game plugin (Dalamud or similar) can send character data straight from the client: jobs, equipped gear, gearsets,
+inventory counts, weekly progress, duty clears and loot. It logs in with a token made under **Settings → Game plugin**
+and POSTs to `/api/plugin/ingest`. [`server/plugin.ts`](fflogs-compare/server/plugin.ts) stores the latest snapshot of
+each kind per character. Everything it accepts is in [`PLUGIN_API.md`](PLUGIN_API.md).
+
+### Claiming characters
+
+Under **Profile → Characters**, a user pastes their character's Lodestone link and gets a code (`XIVC-…`, valid for a
+day). They put it anywhere in the character's Lodestone profile text and click **I've updated my Lodestone**;
+[`server/characters.ts`](fflogs-compare/server/characters.ts) reads the Lodestone page and, if the code is there, the
+character is claimed by that account. A character belongs to one account at a time: verifying it from another account
+moves it. The plugin's ingest refuses data for a character (by name and home world) that another account has claimed.
+
+Claiming is also the only way to link FF Logs: the profile's FF Logs character is one of the account's claimed
+characters (the first claim, until another is picked), and FF Logs finds it by its Lodestone id
+(`fflogs.com/character/lodestone-id/<id>`, or `lodestoneID` in the API). So nobody can link someone else's logs.
+
+The header shows that character's Lodestone portrait (or the first claimed one's) as the account's avatar. It's read
+along with the name and world, and the refresh button next to a claimed character reads all three again.
+
 ## Stack
 
 | Concern | Choice |
