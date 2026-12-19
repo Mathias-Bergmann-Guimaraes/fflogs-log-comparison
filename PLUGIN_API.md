@@ -425,9 +425,9 @@ public sealed class CompanionClient : IDisposable
         {
             var res = await http.PostAsJsonAsync("ingest", payload, Json);
             if (res.IsSuccessStatusCode) return true;
-            // 400 / 401 won't get better on retry: log and drop
+            // 400 / 401 / 403 won't get better on retry: log and drop
             Plugin.Log.Warning($"Companion ingest {(int)res.StatusCode}: {await res.Content.ReadAsStringAsync()}");
-            return (int)res.StatusCode is 400 or 401;
+            return (int)res.StatusCode is 400 or 401 or 403;
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
