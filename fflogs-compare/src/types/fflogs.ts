@@ -258,6 +258,8 @@ export interface HitRates {
 // One player's whole fight, as the comparison needs it
 export interface PlayerFight {
   name: string
+  // Where it's from, to load more of it
+  source: { code: string; fightID: number; playerID: number }
   ranges: PhaseRange[]
   phases: Record<number, PhaseData>
   casts: Cast[]

@@ -1,5 +1,5 @@
 <template>
-  <a-card size="small">
+  <a-card ref="card" size="small">
     <!-- With the casts open, the wheel does the same over the graph as over them -->
     <div @wheel="(event) => open && timeline?.wheel(event)">
       <phase-graph
@@ -21,6 +21,7 @@
           :their="their"
           :their-range="theirRange"
           :actions="actions"
+          :marked="marked"
           @view="(visible) => (view = visible)"
         />
       </a-collapse-panel>
@@ -30,12 +31,12 @@
 
 <script setup lang="ts">
 // Damage over time, and both rotations under it. Opening the casts zooms the graph to the part of the fight they show.
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, type ComponentPublicInstance } from 'vue'
 import type { Actions } from '@/stores/fflogsAnalysis'
 import type { PhaseRange, PlayerFight } from '@/types/fflogs'
 import CastTimeline from './CastTimeline.vue'
 import PhaseGraph from './PhaseGraph.vue'
-import type { View } from './timeAxis'
+import type { Marked, View } from './timeAxis'
 
 defineProps<{ own: PlayerFight; ownName: string; ownRange?: PhaseRange; their: PlayerFight; theirRange: PhaseRange; actions?: Actions }>()
 
@@ -43,4 +44,18 @@ const timeline = useTemplateRef('timeline')
 const openPanels = ref<string[]>([])
 const open = computed(() => openPanels.value.includes('casts'))
 const view = ref<View>()
+
+const card = useTemplateRef<ComponentPublicInstance>('card')
+const marked = ref<Marked>()
+
+// Opens the casts at a moment, in ms from the start of the phase
+async function show(at: number) {
+  // Opening makes the card taller, so one that fit on the screen may not any more
+  const block = open.value ? 'nearest' : 'start'
+  marked.value = { at }
+  openPanels.value = ['casts']
+  await nextTick()
+  card.value?.$el.scrollIntoView({ block, behavior: 'smooth' })
+}
+defineExpose({ show })
 </script>

@@ -1,0 +1,25 @@
+# What one Embolden did. hits: the Red Mage's own, each with the buffs that were on it.
+# table: its Embolden entry has the rDPS it gave the party, for which late DoT ticks need a longer window than the hits.
+query ReportEmbolden($code: String!, $fightIDs: [Int!]!, $startTime: Float!, $hitsEndTime: Float!, $endTime: Float!, $sourceID: Int!) {
+  rateLimitData {
+    limitPerHour
+    pointsSpentThisHour
+    pointsResetIn
+  }
+  reportData {
+    report(code: $code) {
+      hits: events(
+        fightIDs: $fightIDs
+        startTime: $startTime
+        endTime: $hitsEndTime
+        sourceID: $sourceID
+        dataType: DamageDone
+        useAbilityIDs: false
+        limit: 10000
+      ) {
+        data
+      }
+      table(fightIDs: $fightIDs, startTime: $startTime, endTime: $endTime, sourceID: $sourceID, dataType: DamageDone)
+    }
+  }
+}

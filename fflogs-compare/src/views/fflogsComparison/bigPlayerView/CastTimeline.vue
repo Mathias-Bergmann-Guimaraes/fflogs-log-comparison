@@ -9,6 +9,10 @@
         <span class="inline-block size-3 rounded-xs" :style="{ background: idleColor }" />
         No GCD: you {{ formatSeconds(totalTime(lanes[0]!.idle)) }}, them {{ formatSeconds(totalTime(lanes[1]!.idle)) }}
       </span>
+      <span v-if="lanes.some((lane) => lane.emboldens.length)" class="flex items-center gap-2 text-gray-400">
+        <span class="inline-block size-3 rounded-xs" :style="{ background: emboldenColor }" />
+        Embolden (click one to see what it added)
+      </span>
     </div>
     <div class="flex pt-2" :style="{ paddingRight: `${MARGIN_RIGHT}px` }">
       <!-- Player names stay put while the timeline scrolls -->
@@ -28,6 +32,24 @@
             {{ formatClock(tick) }}
           </div>
           <template v-for="lane in lanes" :key="lane.name">
+            <!-- Behind both rows, and a little taller -->
+            <button
+              v-for="embolden in lane.emboldens"
+              :key="`embolden-${embolden.start}`"
+              type="button"
+              class="absolute cursor-pointer rounded-xs"
+              :style="{
+                left: `${x(embolden.start)}px`,
+                width: `${x(embolden.end - embolden.start)}px`,
+                top: `${lane.top - 3}px`,
+                height: `${2 * ROW + 4}px`,
+                background: picked?.cast === embolden.cast ? emboldenPickedColor : emboldenColor,
+              }"
+              :title="emboldenLabel(embolden)"
+              :aria-label="`${emboldenLabel(embolden)}, by ${lane.name}`"
+              :aria-pressed="picked?.cast === embolden.cast"
+              @click="toggle(lane.fight, embolden.cast)"
+            />
             <div
               v-for="idle in lane.idle"
               :key="idle.start"
@@ -49,17 +71,30 @@
               :title="`${formatClock(cast.start)} ${cast.name}`"
               loading="lazy"
               class="absolute rounded-xs"
+              :class="castClass(cast, lane.fight)"
               :style="{
                 left: `${cast.left}px`,
                 top: `${lane.top + cast.row * ROW + (ICON - cast.size) / 2}px`,
                 width: `${cast.size}px`,
                 height: `${cast.size}px`,
+                outlineColor: isBoosted(cast, lane.fight) ? emboldenOutline : undefined,
               }"
+              @click="clickCast(cast, lane)"
             />
           </template>
+          <div v-if="marked" class="pointer-events-none absolute inset-y-0 w-0.5 bg-white" :style="{ left: `${x(marked.at) - 1}px` }" />
         </div>
       </div>
     </div>
+    <embolden-panel
+      v-if="picked && pickedLane"
+      class="mt-3!"
+      :title="`${pickedLane.name}: ${emboldenLabel(pickedLane.emboldens.find((e) => e.cast === picked!.cast)!)}`"
+      :whose="pickedLane.fight === own ? 'your' : 'their'"
+      :boost="boost"
+      :error="emboldenError"
+      @close="close"
+    />
   </div>
 </template>
 
@@ -68,9 +103,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import { actionIcon } from '@/api/xivActions'
 import { gcdPace, idleTimes, totalTime, type Actions } from '@/stores/fflogsAnalysis'
 import { castsIn, formatClock, formatSeconds } from '@/stores/fflogsUtils'
+import { emboldenTimes } from '@/stores/redMage'
 import type { Cast, PhaseRange, PlayerFight } from '@/types/fflogs'
-import { idleColor, ownColor, theirColor } from '../colors'
-import { MARGIN_LEFT, MARGIN_RIGHT, TICK, type View } from './timeAxis'
+import { emboldenColor, emboldenOutline, emboldenPickedColor, idleColor, ownColor, theirColor } from '../colors'
+import EmboldenPanel from './EmboldenPanel.vue'
+import { MARGIN_LEFT, MARGIN_RIGHT, TICK, type Marked, type View } from './timeAxis'
+import { useEmbolden } from './useEmbolden'
 
 // Wide enough for GCDs to touch at the furthest zoom
 const ICON = 28
@@ -90,6 +128,7 @@ const props = defineProps<{
   theirRange: PhaseRange
   // Missing while they load, or if they can't be
   actions?: Actions
+  marked?: Marked
 }>()
 const emit = defineEmits<{ view: [visible: View] }>()
 
@@ -116,6 +155,15 @@ onBeforeUnmount(() => resized.disconnect())
 watch([scrolled, visibleWidth, pxPerSecond], () => {
   if (visibleWidth.value) emit('view', { from: scrolled.value / pxPerSecond.value, to: (scrolled.value + visibleWidth.value) / pxPerSecond.value })
 })
+
+// Each new mark is scrolled to the middle, once the timeline has a width: the panel it's in may only be opening
+watch(
+  [() => props.marked, () => visibleWidth.value > 0],
+  ([marked, visible]) => {
+    if (marked && visible) scroller.value!.scrollLeft = x(marked.at) - visibleWidth.value / 2
+  },
+  { flush: 'post' },
+)
 
 function wheel(event: WheelEvent) {
   const el = scroller.value
@@ -144,18 +192,23 @@ async function zoom(el: HTMLElement, cursor: number, pixels: number) {
 // For the graph above, which moves along
 defineExpose({ wheel })
 
-// Both phases start at 0, so the same moment of the fight is at the same place
-const fromStart = (casts: Cast[], range: PhaseRange): Cast[] =>
-  castsIn(casts, range).map((c) => ({ ...c, start: c.start - range.startTime, end: c.end - range.startTime }))
-const ownCasts = computed(() => fromStart(props.own.casts, props.ownRange))
-const theirCasts = computed(() => fromStart(props.their.casts, props.theirRange))
+// Both phases start at 0, so the same moment of the fight is at the same place. at: when it was in the report.
+const fromStart = <T extends { start: number; end: number }>(times: T[], range: PhaseRange): (T & { at: number })[] =>
+  times.map((t) => ({ ...t, at: t.start, start: t.start - range.startTime, end: t.end - range.startTime }))
+const laneOf = (casts: Cast[], range: PhaseRange) => ({
+  all: fromStart(castsIn(casts, range), range),
+  emboldens: fromStart(emboldenTimes(casts, range), range),
+})
+type LaneCast = Cast & { at: number }
+const ownLane = computed(() => laneOf(props.own.casts, props.ownRange))
+const theirLane = computed(() => laneOf(props.their.casts, props.theirRange))
 
 const length = computed(() => Math.max(props.ownRange.endTime - props.ownRange.startTime, props.theirRange.endTime - props.theirRange.startTime))
 const width = computed(() => x(length.value) + ICON)
 const ticks = computed(() => Array.from({ length: Math.floor(length.value / 1000 / TICK) + 1 }, (_, i) => i * TICK * 1000))
 
 // An icon that would cover the one before it moves right until it doesn't. With more than one row, each goes where it moves least.
-function placed(casts: Cast[], size: number, rows: number[]) {
+function placed(casts: LaneCast[], size: number, rows: number[]) {
   const ends = rows.map(() => 0)
   return casts.map((cast) => {
     const i = ends.indexOf(Math.min(...ends))
@@ -167,7 +220,7 @@ function placed(casts: Cast[], size: number, rows: number[]) {
 
 // As wide as the player's usual GCD, so those touch. Each stays at its time: faster ones overlap the one before.
 // The extra pixel covers GCDs that are a few ms late.
-function placedGcds(gcds: Cast[]) {
+function placedGcds(gcds: LaneCast[]) {
   const size = Math.min(ICON, Math.round(x(gcdPace(gcds) || 2500)) + 1)
   return gcds.map((cast) => ({ ...cast, size, left: x(cast.start), row: 0 }))
 }
@@ -175,15 +228,41 @@ function placedGcds(gcds: Cast[]) {
 const lanes = computed(() => {
   const known = props.actions
   return [
-    { name: props.ownName, color: ownColor, all: ownCasts.value },
-    { name: props.their.name, color: theirColor, all: theirCasts.value },
-  ].map(({ name, color, all }, i) => {
+    { name: props.ownName, fight: props.own, color: ownColor, ...ownLane.value },
+    { name: props.their.name, fight: props.their, color: theirColor, ...theirLane.value },
+  ].map(({ name, fight, color, all, emboldens }, i) => {
     const isGcd = (cast: Cast) => !!known?.[cast.guid]?.gcd
     const gcds = all.filter(isGcd)
     const weaves = all.filter((cast) => !isGcd(cast))
     // Without knowing which are GCDs, both rows are for everything
     const casts = known ? [...placedGcds(gcds), ...placed(weaves, weaveSize.value, [1])] : placed(all, weaveSize.value, [0, 1])
-    return { name, color, casts, idle: known ? idleTimes(all, known) : [], top: AXIS + i * LANE }
+    return { name, fight, color, casts, emboldens, idle: known ? idleTimes(all, known) : [], top: AXIS + i * LANE }
   })
 })
+
+const { picked, boost, error: emboldenError, boostedAt, pick, close } = useEmbolden()
+// None when the picked one isn't in this phase any more
+const pickedLane = computed(() => lanes.value.find((lane) => lane.emboldens.some((e) => e.cast === picked.value?.cast)))
+
+const emboldenLabel = ({ start, end }: { start: number; end: number }) => `Embolden, ${formatClock(start)} to ${formatClock(end)}`
+const toggle = (fight: PlayerFight, cast: Cast) => (picked.value?.cast === cast ? close() : pick(fight, cast))
+const isBoosted = (cast: LaneCast, fight: PlayerFight) => picked.value?.fight === fight && boostedAt.value.has(cast.at)
+
+// Its icon does the same as the background behind it
+function clickCast(cast: LaneCast, lane: (typeof lanes.value)[number]) {
+  const embolden = lane.emboldens.find((e) => cast.name === e.cast.name && e.cast.start === cast.at)
+  if (embolden) toggle(lane.fight, embolden.cast)
+}
+
+// What the picked Embolden boosted stands out from everything else
+function castClass(cast: LaneCast, fight: PlayerFight) {
+  const boosted = isBoosted(cast, fight)
+  const isPicked = picked.value?.cast.start === cast.at && picked.value.fight === fight
+  return {
+    'cursor-pointer': cast.name === 'Embolden',
+    'z-10 outline-2': boosted || cast.start === props.marked?.at,
+    'outline-white': !boosted && cast.start === props.marked?.at,
+    'opacity-25': boost.value && pickedLane.value && !boosted && !isPicked,
+  }
+}
 </script>

@@ -26,6 +26,8 @@ import type {
   EncountersQuery,
   ReportPlayerCastsQuery,
   ReportPlayerCastsQueryVariables,
+  ReportEmboldenQuery,
+  ReportEmboldenQueryVariables,
   ReportRedMageQuery,
   ReportRedMageQueryVariables,
 } from '@/api/__generated__/graphql'
@@ -37,6 +39,7 @@ import worldDataTopPlayers from '@/api/queries/worldDataTopPlayers.graphql?raw'
 import reportPlayerByJob from '@/api/queries/reportPlayerDetails.graphql?raw'
 import reportPlayerGraph from '@/api/queries/reportPlayerGraph.graphql?raw'
 import reportPlayerCasts from '@/api/queries/reportPlayerCasts.graphql?raw'
+import reportEmbolden from '@/api/queries/reportEmbolden.graphql?raw'
 import reportRedMage from '@/api/queries/reportRedMage.graphql?raw'
 import characterParses from '@/api/queries/characterParses.graphql?raw'
 import characterRecentReports from '@/api/queries/characterRecentReports.graphql?raw'
@@ -58,6 +61,10 @@ export function fetchReportPlayerSummary(token: string, variables: ReportPlayerS
 
 export function fetchRedMage(token: string, variables: ReportRedMageQueryVariables) {
   return query<ReportRedMageQuery, ReportRedMageQueryVariables>(token, reportRedMage, variables)
+}
+
+export function fetchEmbolden(token: string, variables: ReportEmboldenQueryVariables) {
+  return query<ReportEmboldenQuery, ReportEmboldenQueryVariables>(token, reportEmbolden, variables)
 }
 
 export function fetchTopPlayers(token: string, variables: TopPlayersQueryVariables) {

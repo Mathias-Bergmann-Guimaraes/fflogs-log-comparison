@@ -4,3 +4,7 @@ import { statusColors } from '@/views/bis-tracker/dashboard/chartTheme'
 export const ownColor = statusColors.tome
 export const theirColor = statusColors.raid
 export const idleColor = 'rgba(250, 173, 20, 0.35)'
+// Its background on the timeline, that of the one picked, and the outline of what that one boosted
+export const emboldenColor = 'rgba(235, 47, 150, 0.25)'
+export const emboldenPickedColor = 'rgba(235, 47, 150, 0.45)'
+export const emboldenOutline = 'rgb(255, 133, 192)'

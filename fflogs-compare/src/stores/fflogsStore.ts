@@ -3,7 +3,9 @@ import { ref } from 'vue'
 import { characterArgs, characterLabel, fflogsToken, type FFLogsCharacter } from '@/api/fflogsCharacter'
 import * as ql from '@/api/useQuery'
 import { activeTime, gearRates, parseCasts, phaseRanges, totalGraph, type CastEvent, type CombatantInfo } from '@/stores/fflogsUtils'
+import { EMBOLDEN_HITS, EMBOLDEN_PARTY, emboldenBoost, type EmboldenBoost } from '@/stores/redMage'
 import type {
+  Cast,
   CharacterRankings,
   EncounterPhases,
   EncounterZone,
@@ -95,6 +97,16 @@ export const useFFLogsStore = defineStore('fflogs', () => {
     return { procs: procs.data as RedMageLog['procs'], deaths: own.map((d) => d.timestamp) }
   }
 
+  // What one Embolden of a Red Mage added
+  async function fetchEmbolden({ source, casts, ranges }: PlayerFight, embolden: Cast): Promise<EmboldenBoost> {
+    const { code, fightID, playerID } = source
+    const until = (ms: number) => Math.min(embolden.start + ms, ranges.at(-1)!.endTime)
+    const variables = { startTime: embolden.start, hitsEndTime: until(EMBOLDEN_HITS), endTime: until(EMBOLDEN_PARTY) }
+    const data = await tracked((token) => ql.fetchEmbolden(token, { code, fightIDs: [fightID], sourceID: playerID, ...variables }))
+    const { hits, table } = data.reportData.report
+    return emboldenBoost(casts, hits.data as ReportEvent[], (table as { data: TableData }).data)
+  }
+
   async function fetchPlayerFight(
     code: string,
     fight: Fight,
@@ -110,7 +122,8 @@ export const useFFLogsStore = defineStore('fflogs', () => {
         return [range.id, { entries: table.entries ?? [], activeTime: activeTime(table), graph: totalGraph(graph) }]
       }),
     ])
-    return { name: player.name, ranges, phases: Object.fromEntries(phases), redMage, ...casts }
+    const source = { code, fightID: fight.id, playerID: player.id }
+    return { name: player.name, source, ranges, phases: Object.fromEntries(phases), redMage, ...casts }
   }
 
   async function selectPlayer(code: string, fight: Fight, player?: PlayerDetails) {
@@ -220,6 +233,7 @@ export const useFFLogsStore = defineStore('fflogs', () => {
     fetchFight,
     fetchPlayerTable,
     fetchPlayerFight,
+    fetchEmbolden,
     selectPlayer,
     fetchTopPlayers,
     fetchRecentReports,

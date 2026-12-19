@@ -1,11 +1,18 @@
 <template>
   <div class="flex flex-col gap-4 pt-2">
     <a-alert v-if="!ownPhase" type="info" show-icon :message="`${ownName}'s log doesn't get to this phase`" />
-    <phase-timeline :own="own" :own-name="ownName" :own-range="ownRange" :their="their" :their-range="theirRange" :actions="actions" />
+    <phase-timeline ref="timeline" :own="own" :own-name="ownName" :own-range="ownRange" :their="their" :their-range="theirRange" :actions="actions" />
     <a-alert v-if="speedNote" type="info" show-icon :message="speedNote.title" :description="speedNote.text" />
     <div class="flex flex-col lg:flex-row gap-4">
       <div v-if="ownSide" class="w-full lg:w-1/3 flex flex-col gap-4">
-        <red-mage-card v-if="ownRedMage && theirRedMage" :own="ownRedMage" :own-range="ownRange!" :their="theirRedMage" :their-range="theirRange" />
+        <red-mage-card
+          v-if="ownRedMage && theirRedMage"
+          :own="ownRedMage"
+          :own-range="ownRange!"
+          :their="theirRedMage"
+          :their-range="theirRange"
+          @jump="(at) => timeline?.show(at)"
+        />
         <crit-luck :own="ownSide" :their="theirSide" :guaranteed="guaranteed" />
         <discrepancy-list :rows="discrepancies(ownSide, theirSide, guaranteed)" />
       </div>
@@ -24,7 +31,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import { fetchActions } from '@/api/xivActions'
 import { cooldowns, discrepancies, isSpeedGap, type Actions, type Guaranteed, type Side } from '@/stores/fflogsAnalysis'
 import { errorMessage } from '@/stores/fflogsStore'
@@ -40,6 +47,8 @@ import PhaseTimeline from './PhaseTimeline.vue'
 import RedMageCard from './RedMageCard.vue'
 
 const props = defineProps<{ phaseID: number; own: PlayerFight; ownName: string; their: PlayerFight; guaranteed: Guaranteed }>()
+
+const timeline = useTemplateRef('timeline')
 
 // The selected player's log can end before this phase (a wipe)
 const ownRange = computed(() => props.own.ranges.find((r) => r.id === props.phaseID))

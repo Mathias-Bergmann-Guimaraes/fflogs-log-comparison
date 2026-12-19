@@ -3,6 +3,9 @@
 // Seconds from the start of the phase
 export type View = { from: number; to: number }
 
+// A moment to point out, in ms from the start of the phase
+export type Marked = { at: number }
+
 // Seconds between marks
 export const TICK = 10
 
