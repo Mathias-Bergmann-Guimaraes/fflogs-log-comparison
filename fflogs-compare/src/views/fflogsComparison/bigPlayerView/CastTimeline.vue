@@ -66,15 +66,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { actionIcon } from '@/api/xivActions'
-import { idleTimes, totalTime, type Actions } from '@/stores/fflogsAnalysis'
+import { gcdPace, idleTimes, totalTime, type Actions } from '@/stores/fflogsAnalysis'
 import { castsIn, formatClock, formatSeconds } from '@/stores/fflogsUtils'
 import type { Cast, PhaseRange, PlayerFight } from '@/types/fflogs'
 import { idleColor, ownColor, theirColor } from '../colors'
 import { MARGIN_LEFT, MARGIN_RIGHT, TICK, type View } from './timeAxis'
 
-const ICON = 24
-// Between two icons next to each other, at any zoom
-const GAP = 3
+// Wide enough for GCDs to touch at the furthest zoom
+const ICON = 28
 const ROW = ICON + 2
 // Each player has two rows: GCDs, and what's woven between them
 const LANE = 2 * ROW + 12
@@ -96,12 +95,9 @@ const emit = defineEmits<{ view: [visible: View] }>()
 
 const pxPerSecond = ref(24)
 const x = (ms: number) => (ms / 1000) * pxPerSecond.value
-// Zoomed out, icons shrink so that one and its gap take about the time between two casts. Wider ones would push each other
-// ever further from when they were cast, under another GCD.
-const iconSize = (seconds: number) => Math.min(ICON, Math.floor(pxPerSecond.value * seconds) - GAP)
-// The shortest common GCD, and two weaves in a 2.5s one
-const gcdSize = computed(() => iconSize(1.5))
-const weaveSize = computed(() => iconSize(1.3))
+// Zoomed out, weaves shrink so two fit in a 2.5s GCD. Wider ones would push each other ever further from when they were
+// cast, under another GCD.
+const weaveSize = computed(() => Math.min(ICON, Math.floor(x(1300))))
 
 const scroller = useTemplateRef('scroller')
 const scrolled = ref(0)
@@ -158,15 +154,22 @@ const length = computed(() => Math.max(props.ownRange.endTime - props.ownRange.s
 const width = computed(() => x(length.value) + ICON)
 const ticks = computed(() => Array.from({ length: Math.floor(length.value / 1000 / TICK) + 1 }, (_, i) => i * TICK * 1000))
 
-// An icon too close to the one before it moves right until it isn't. With more than one row, each goes where it moves least.
+// An icon that would cover the one before it moves right until it doesn't. With more than one row, each goes where it moves least.
 function placed(casts: Cast[], size: number, rows: number[]) {
   const ends = rows.map(() => 0)
   return casts.map((cast) => {
     const i = ends.indexOf(Math.min(...ends))
     const left = Math.max(x(cast.start), ends[i]!)
-    ends[i] = left + size + GAP
+    ends[i] = left + size
     return { ...cast, size, left, row: rows[i]! }
   })
+}
+
+// As wide as the player's usual GCD, so those touch. Each stays at its time: faster ones overlap the one before.
+// The extra pixel covers GCDs that are a few ms late.
+function placedGcds(gcds: Cast[]) {
+  const size = Math.min(ICON, Math.round(x(gcdPace(gcds) || 2500)) + 1)
+  return gcds.map((cast) => ({ ...cast, size, left: x(cast.start), row: 0 }))
 }
 
 const lanes = computed(() => {
@@ -179,7 +182,7 @@ const lanes = computed(() => {
     const gcds = all.filter(isGcd)
     const weaves = all.filter((cast) => !isGcd(cast))
     // Without knowing which are GCDs, both rows are for everything
-    const casts = known ? [...placed(gcds, gcdSize.value, [0]), ...placed(weaves, weaveSize.value, [1])] : placed(all, weaveSize.value, [0, 1])
+    const casts = known ? [...placedGcds(gcds), ...placed(weaves, weaveSize.value, [1])] : placed(all, weaveSize.value, [0, 1])
     return { name, color, casts, idle: known ? idleTimes(all, known) : [], top: AXIS + i * LANE }
   })
 })

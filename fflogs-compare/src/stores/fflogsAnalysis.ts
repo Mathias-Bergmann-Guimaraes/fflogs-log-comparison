@@ -286,6 +286,9 @@ export type Actions = Record<number, ActionInfo>
 
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0
 
+// The usual time between GCDs (ms). The median, so neither the faster ones nor the pauses count.
+export const gcdPace = (gcds: Cast[]) => median(gcds.slice(1).map((c, i) => c.start - gcds[i]!.start))
+
 // Less than this between GCDs is latency and animation lock
 const IDLE_FROM = 700
 
@@ -294,7 +297,7 @@ export type Idle = { start: number; end: number }
 // When the player could have pressed a GCD and didn't. The GCD is taken from their own pace, so skill speed counts.
 export function idleTimes(casts: Cast[], actions: Actions): Idle[] {
   const gcds = casts.filter((c) => actions[c.guid]?.gcd)
-  const pace = median(gcds.slice(1).map((c, i) => c.start - gcds[i]!.start))
+  const pace = gcdPace(gcds)
   return gcds.slice(1).flatMap((next, i) => {
     const cast = gcds[i]!
     // Some GCDs are longer than the others, and a long cast can outlast its GCD
