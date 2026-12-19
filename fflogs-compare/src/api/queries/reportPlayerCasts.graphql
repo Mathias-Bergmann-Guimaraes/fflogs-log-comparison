@@ -1,0 +1,26 @@
+# combatantInfo has the crit and direct hit rates FF Logs works out from the player's gear
+query ReportPlayerCasts($code: String!, $fightIDs: [Int!]!, $startTime: Float!, $endTime: Float!, $sourceID: Int!) {
+  rateLimitData {
+    limitPerHour
+    pointsSpentThisHour
+    pointsResetIn
+  }
+  reportData {
+    report(code: $code) {
+      casts: events(
+        fightIDs: $fightIDs
+        startTime: $startTime
+        endTime: $endTime
+        sourceID: $sourceID
+        dataType: Casts
+        useAbilityIDs: false
+        limit: 10000
+      ) {
+        data
+      }
+      combatantInfo: events(fightIDs: $fightIDs, startTime: $startTime, endTime: $endTime, sourceID: $sourceID, dataType: CombatantInfo) {
+        data
+      }
+    }
+  }
+}

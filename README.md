@@ -1,11 +1,14 @@
 # fflogs-log-comparison
 
 A Vue 3 web app for comparing FFXIV combat logs: paste an [FF Logs](https://www.fflogs.com) report
-URL, pick a player from the fight, and compare them against the world's top-ranked players of the
-same job on the same encounter — DPS breakdowns (rDPS/aDPS/nDPS/cDPS), crit and direct-hit rates,
-per-phase tables, and damage-over-time graphs.
+URL (or open one of your own logs), pick a player from the fight, and compare them against the
+world's top-ranked players of the same job, or any other log of the same encounter — DPS breakdowns
+(rDPS/aDPS/nDPS/cDPS), the biggest differences per ability, how much of the gap is crit luck, both
+rotations on one timeline, and damage-over-time graphs, per phase. The comparison is in the page's
+URL, so it can be shared as a link.
 
-The log comparison talks straight to the FF Logs v2 GraphQL API from the browser. A small API
+The log comparison talks straight to the FF Logs v2 GraphQL API from the browser, and to
+[XIVAPI](https://v2.xivapi.com) for action cooldowns. A small API
 server in [`fflogs-compare/server/`](fflogs-compare/server) (Hono + SQLite) handles user accounts
 and stores each user's BiS tracker progress.
 

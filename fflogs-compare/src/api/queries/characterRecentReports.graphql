@@ -1,0 +1,31 @@
+query CharacterRecentReports($id: Int, $name: String, $serverSlug: String, $serverRegion: String, $lodestoneID: Int, $page: Int!) {
+  rateLimitData {
+    limitPerHour
+    pointsSpentThisHour
+    pointsResetIn
+  }
+  characterData {
+    character(id: $id, name: $name, serverSlug: $serverSlug, serverRegion: $serverRegion, lodestoneID: $lodestoneID) {
+      name
+      hidden
+      recentReports(limit: 10, page: $page) {
+        total
+        data {
+          code
+          title
+          startTime
+          zone {
+            name
+          }
+          fights(killType: Encounters) {
+            id
+            encounterID
+            difficulty
+            name
+            kill
+          }
+        }
+      }
+    }
+  }
+}

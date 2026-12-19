@@ -15,7 +15,8 @@ export async function query<TData, TVariables extends Record<string, unknown> = 
     body: JSON.stringify({ query: gql, variables: variables ?? {} }),
   })
 
-  if (!res.ok) throw new Error('FF Logs API request failed')
+  if (res.status === 429) throw new Error('FF Logs rate limit reached. Try again when the hourly points reset')
+  if (!res.ok) throw new Error(`FF Logs API request failed (${res.status})`)
 
   const json = await res.json()
 

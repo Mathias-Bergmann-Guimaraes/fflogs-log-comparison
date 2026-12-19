@@ -1,22 +1,14 @@
-import type {
-  RateLimitDataQuery,
-  ReportMetaQuery,
-  ReportPlayersQuery,
-  ReportFightEventsQuery,
-  ReportPlayerSummaryQuery,
-  ReportPlayerDetailsQuery,
-} from '@/api/__generated__/graphql'
+import type { CharacterRecentReportsQuery, EncountersQuery, ReportMetaQuery, ReportPlayerDetailsQuery } from '@/api/__generated__/graphql'
 
 // Unwrap deeply nested query shapes into flat, reusable types.
 // Using index access keeps these in sync with codegen — no manual updates needed.
 export type ReportMeta = ReportMetaQuery['reportData']['report']
-export type ReportPlayers = ReportPlayersQuery['reportData']['report']
-export type Actor = ReportPlayers['masterData']['actors'][number]
-export type RateLimitData = RateLimitDataQuery['rateLimitData']
-export type ReportFightEvents = ReportFightEventsQuery['reportData']['report']
+export type Fight = ReportMeta['fights'][number]
+export type EncounterPhases = ReportPlayerDetailsQuery['reportData']['report']['phases'][number]
+export type RecentReport = CharacterRecentReportsQuery['characterData']['character']['recentReports']['data'][number]
+export type EncounterZone = EncountersQuery['worldData']['expansions'][number]['zones'][number]
+export type RateLimitData = ReportMetaQuery['rateLimitData']
 type IncompleteReportPlayersDetails = ReportPlayerDetailsQuery['reportData']['report']['playerDetails']
-// export type ReportPlayerSummary = ReportPlayerSummaryQuery['reportData']['report']
-export type ReportPlayerSummary = TableData
 
 // MARK: JSON helpers
 // since the API returs data as raw JSON and no given structure there is adjustment needed to
@@ -30,15 +22,15 @@ export interface ReportPlayersDetails extends Omit<IncompleteReportPlayersDetail
 // Non-GraphQL domain type used for parsing report URLs
 export interface ReportURL {
   code: string
-  fightIDs: number[]
+  fight?: number | 'last' // missing when the link points at the whole report
 }
 
 export interface ReportEvent {
   timestamp: number
-  type: 'damage' | 'calculatingdamage' // calculateddamage = snapshot, damage = when it lands
+  type: 'damage' | 'calculateddamage' // calculateddamage = snapshot, damage = when it lands
   packetID: number
   sourceID: number // actor ID of who dealt it
-  targertID: number // actor ID of who received it
+  targetID: number // actor ID of who received it
   ability: Ability // the ability used
   fight: number // fight ID
   hitType: 1 | 2 // 1 = normal, 2 = crit
@@ -101,7 +93,7 @@ export interface TableBuff {
 }
 
 export interface HitDetail {
-  type: 'Hit' | 'Critical Hit'
+  type: 'Hit' | 'Critical Hit' | 'Tick' | 'Critical Tick' // ticks are DoT and ground effect damage
   total: number
   count: number
   absorbOrOverheal: number
@@ -195,7 +187,7 @@ export interface RankingEntry {
   report: TopPlayerReport
   lodestoneID: number
   guild?: Guild
-  server: Server
+  server?: Server // missing for anonymous players
   bracketData: number
   aDPS: number
   rDPS: number
@@ -208,18 +200,86 @@ export interface CharacterRankings {
   page: number
   hasMorePages: boolean
   count: number
-  rankings: RankingEntry[]
+  rankings?: RankingEntry[]
+  error?: string
 }
 
 export interface TopPlayerDto {
   name: string
   spec: string
+  server?: string
+  amount: number // what they're ranked by: rDPS, or the kill time for content ranked by speed
   report: TopPlayerReport
 }
 
-export interface PhaseDto {
+// Someone to compare the selected player with: a ranked player, or one picked by hand from any log (by id in its report)
+export interface Opponent {
+  code: string
+  fightID: number
+  playerID?: number
+  ranked?: TopPlayerDto
+}
+
+export interface OpponentFilters {
+  region?: string
+  patch?: number // FF Logs' partition id
+  time?: number // only kills at most this many seconds shorter or longer
+}
+
+// A stretch of a fight. A fight without phases is one range with id 0.
+export interface PhaseRange {
   id: number
+  name: string
   startTime: number
+  endTime: number
+}
+
+// One player's damage in one phase
+export interface PhaseData {
+  entries: TableEntry[]
+  activeTime: number // ms the player could deal damage
+  graph: [seconds: number, dps: number][]
+}
+
+// When an action was used, in the report's time (ms). A cast time starts it earlier than it lands.
+export interface Cast {
+  guid: number
+  name: string
+  icon: string
+  start: number
+  end: number
+}
+
+export interface HitRates {
+  crit: number
+  directHit: number
+}
+
+// One player's whole fight, as the comparison needs it
+export interface PlayerFight {
+  name: string
+  ranges: PhaseRange[]
+  phases: Record<number, PhaseData>
+  casts: Cast[]
+  rates?: HitRates // expected from their gear; missing when FF Logs doesn't know
+  redMage?: RedMageLog // only for that job
+}
+
+export interface RedMageLog {
+  // Verfire Ready and Verstone Ready gained (applybuff), replaced by a new one (refreshbuff) and gone (removebuff)
+  procs: { type: string; timestamp: number; ability: { name: string } }[]
+  deaths: number[]
+}
+
+// A ranked kill of a character, from encounterRankings
+export interface Parse {
+  spec: string
+  amount: number
+  duration: number
+  startTime: number
+  historicalPercent: number
+  bracketData: number // patch
+  report: TopPlayerReport
 }
 
 // MARK: GRAPH
@@ -275,4 +335,12 @@ export interface PlayerDetails {
   potionUse: number
   healthstoneUse: number
   combatInfo: string[]
+}
+
+// The user's report as the page shows it: one fight, its players in two columns
+export interface LoadedReport {
+  code: string
+  title: string
+  fight: Fight
+  columns: { player: PlayerDetails; summary: PlayerSummary }[][]
 }

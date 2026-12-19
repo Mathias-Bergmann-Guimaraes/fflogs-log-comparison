@@ -1,0 +1,186 @@
+<template>
+  <div>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <label class="flex items-center gap-2 text-gray-400">
+        Zoom <span class="hidden sm:inline">(Ctrl + scroll)</span>
+        <span class="w-32"><a-slider v-model:value="pxPerSecond" :min="MIN_ZOOM" :max="MAX_ZOOM" :tip-formatter="null" /></span>
+      </label>
+      <span v-if="actions" class="flex items-center gap-2 text-gray-400">
+        <span class="inline-block size-3 rounded-xs" :style="{ background: idleColor }" />
+        No GCD: you {{ formatSeconds(totalTime(lanes[0]!.idle)) }}, them {{ formatSeconds(totalTime(lanes[1]!.idle)) }}
+      </span>
+    </div>
+    <div class="flex pt-2" :style="{ paddingRight: `${MARGIN_RIGHT}px` }">
+      <!-- Player names stay put while the timeline scrolls -->
+      <div class="shrink-0 pr-2 text-xs" :style="{ width: `${MARGIN_LEFT}px`, paddingTop: `${AXIS}px` }">
+        <div v-for="lane in lanes" :key="lane.name" class="flex items-center pb-2" :style="{ height: `${LANE}px` }">
+          <span class="line-clamp-2 border-l-2 pl-1 wrap-anywhere" :style="{ borderColor: lane.color }">{{ lane.name }}</span>
+        </div>
+      </div>
+      <div ref="scroller" class="flex-1 min-w-0 overflow-x-auto" @wheel="wheel" @scroll="measure" style="scrollbar-color: #595959 transparent">
+        <div class="relative" :style="{ width: `${width}px`, height: `${AXIS + 2 * LANE}px` }">
+          <div
+            v-for="tick in ticks"
+            :key="tick"
+            class="absolute inset-y-0 border-l border-neutral-800 pl-1 text-xs text-gray-500"
+            :style="{ left: `${x(tick)}px` }"
+          >
+            {{ formatClock(tick) }}
+          </div>
+          <template v-for="lane in lanes" :key="lane.name">
+            <div
+              v-for="idle in lane.idle"
+              :key="idle.start"
+              class="absolute rounded-xs"
+              :style="{
+                left: `${x(idle.start)}px`,
+                width: `${x(idle.end - idle.start)}px`,
+                top: `${lane.top}px`,
+                height: `${ICON}px`,
+                background: idleColor,
+              }"
+              :title="`${formatClock(idle.start)}: ${formatSeconds(idle.end - idle.start)} without a GCD`"
+            />
+            <img
+              v-for="(cast, i) in lane.casts"
+              :key="i"
+              :src="actionIcon(cast.icon)"
+              :alt="cast.name"
+              :title="`${formatClock(cast.start)} ${cast.name}`"
+              loading="lazy"
+              class="absolute rounded-xs"
+              :style="{
+                left: `${cast.left}px`,
+                top: `${lane.top + cast.row * ROW + (ICON - cast.size) / 2}px`,
+                width: `${cast.size}px`,
+                height: `${cast.size}px`,
+              }"
+            />
+          </template>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { actionIcon } from '@/api/xivActions'
+import { idleTimes, totalTime, type Actions } from '@/stores/fflogsAnalysis'
+import { castsIn, formatClock, formatSeconds } from '@/stores/fflogsUtils'
+import type { Cast, PhaseRange, PlayerFight } from '@/types/fflogs'
+import { idleColor, ownColor, theirColor } from '../colors'
+import { MARGIN_LEFT, MARGIN_RIGHT, TICK, type View } from './timeAxis'
+
+const ICON = 24
+// Between two icons next to each other, at any zoom
+const GAP = 3
+const ROW = ICON + 2
+// Each player has two rows: GCDs, and what's woven between them
+const LANE = 2 * ROW + 12
+const AXIS = 20
+// Pixels per second
+const MIN_ZOOM = 10
+const MAX_ZOOM = 48
+
+const props = defineProps<{
+  own: PlayerFight
+  ownName: string
+  ownRange: PhaseRange
+  their: PlayerFight
+  theirRange: PhaseRange
+  // Missing while they load, or if they can't be
+  actions?: Actions
+}>()
+const emit = defineEmits<{ view: [visible: View] }>()
+
+const pxPerSecond = ref(24)
+const x = (ms: number) => (ms / 1000) * pxPerSecond.value
+// Zoomed out, icons shrink so that one and its gap take about the time between two casts. Wider ones would push each other
+// ever further from when they were cast, under another GCD.
+const iconSize = (seconds: number) => Math.min(ICON, Math.floor(pxPerSecond.value * seconds) - GAP)
+// The shortest common GCD, and two weaves in a 2.5s one
+const gcdSize = computed(() => iconSize(1.5))
+const weaveSize = computed(() => iconSize(1.3))
+
+const scroller = useTemplateRef('scroller')
+const scrolled = ref(0)
+const visibleWidth = ref(0)
+function measure() {
+  if (!scroller.value) return
+  scrolled.value = scroller.value.scrollLeft
+  visibleWidth.value = scroller.value.clientWidth
+}
+
+// Also fires at the start, and when the panel it's in opens
+const resized = new ResizeObserver(measure)
+onMounted(() => resized.observe(scroller.value!))
+onBeforeUnmount(() => resized.disconnect())
+
+watch([scrolled, visibleWidth, pxPerSecond], () => {
+  if (visibleWidth.value) emit('view', { from: scrolled.value / pxPerSecond.value, to: (scrolled.value + visibleWidth.value) / pxPerSecond.value })
+})
+
+function wheel(event: WheelEvent) {
+  const el = scroller.value
+  if (!el) return
+  const pixels = (delta: number) => (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? delta * 33 : delta)
+  if (event.ctrlKey) {
+    event.preventDefault()
+    zoom(el, event.clientX - el.getBoundingClientRect().left, pixels(event.deltaY))
+  } else if (event.deltaX || event.shiftKey) {
+    event.preventDefault()
+    el.scrollLeft += pixels(event.deltaX || event.deltaY)
+  }
+}
+
+// The moment under the cursor stays there. By how far the wheel turned, so a trackpad's many small steps don't overshoot.
+async function zoom(el: HTMLElement, cursor: number, pixels: number) {
+  const before = pxPerSecond.value
+  const after = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, before * Math.exp(-pixels / 600)))
+  const left = ((el.scrollLeft + cursor) * after) / before - cursor
+  pxPerSecond.value = after
+  await nextTick()
+  el.scrollLeft = left
+  measure()
+}
+
+// For the graph above, which moves along
+defineExpose({ wheel })
+
+// Both phases start at 0, so the same moment of the fight is at the same place
+const fromStart = (casts: Cast[], range: PhaseRange): Cast[] =>
+  castsIn(casts, range).map((c) => ({ ...c, start: c.start - range.startTime, end: c.end - range.startTime }))
+const ownCasts = computed(() => fromStart(props.own.casts, props.ownRange))
+const theirCasts = computed(() => fromStart(props.their.casts, props.theirRange))
+
+const length = computed(() => Math.max(props.ownRange.endTime - props.ownRange.startTime, props.theirRange.endTime - props.theirRange.startTime))
+const width = computed(() => x(length.value) + ICON)
+const ticks = computed(() => Array.from({ length: Math.floor(length.value / 1000 / TICK) + 1 }, (_, i) => i * TICK * 1000))
+
+// An icon too close to the one before it moves right until it isn't. With more than one row, each goes where it moves least.
+function placed(casts: Cast[], size: number, rows: number[]) {
+  const ends = rows.map(() => 0)
+  return casts.map((cast) => {
+    const i = ends.indexOf(Math.min(...ends))
+    const left = Math.max(x(cast.start), ends[i]!)
+    ends[i] = left + size + GAP
+    return { ...cast, size, left, row: rows[i]! }
+  })
+}
+
+const lanes = computed(() => {
+  const known = props.actions
+  return [
+    { name: props.ownName, color: ownColor, all: ownCasts.value },
+    { name: props.their.name, color: theirColor, all: theirCasts.value },
+  ].map(({ name, color, all }, i) => {
+    const isGcd = (cast: Cast) => !!known?.[cast.guid]?.gcd
+    const gcds = all.filter(isGcd)
+    const weaves = all.filter((cast) => !isGcd(cast))
+    // Without knowing which are GCDs, both rows are for everything
+    const casts = known ? [...placed(gcds, gcdSize.value, [0]), ...placed(weaves, weaveSize.value, [1])] : placed(all, weaveSize.value, [0, 1])
+    return { name, color, casts, idle: known ? idleTimes(all, known) : [], top: AXIS + i * LANE }
+  })
+})
+</script>

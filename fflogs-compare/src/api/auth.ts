@@ -21,6 +21,7 @@ export async function getToken(): Promise<string> {
       client_secret: CLIENT_SECRET,
     }),
   })
+  if (!res.ok) throw new Error(`FF Logs login failed (${res.status}). Check the API client credentials`)
   const data = await res.json()
   return data.access_token
 }

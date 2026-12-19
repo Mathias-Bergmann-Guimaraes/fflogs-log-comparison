@@ -1,403 +1,238 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { getToken } from '@/api/auth'
+import { characterArgs, characterLabel, fflogsToken, type FFLogsCharacter } from '@/api/fflogsCharacter'
 import * as ql from '@/api/useQuery'
+import { activeTime, gearRates, parseCasts, phaseRanges, totalGraph, type CastEvent, type CombatantInfo } from '@/stores/fflogsUtils'
 import type {
-  Actor,
-  ReportMeta,
-  ReportPlayers,
-  RateLimitData,
-  ReportFightEvents,
-  ReportPlayerSummary,
-  TableData,
-  PlayerSummary,
-  TableEntry,
   CharacterRankings,
-  TopPlayerDto,
-  TopPlayerReport,
-  ReportPlayersRoles,
-  ReportPlayersDetails,
+  EncounterPhases,
+  EncounterZone,
+  Fight,
   GraphData,
+  OpponentFilters,
+  Parse,
+  PhaseData,
+  PhaseRange,
+  PlayerDetails,
+  PlayerFight,
+  RateLimitData,
+  RecentReport,
+  RedMageLog,
   ReportEvent,
-  AbilityEvent,
+  ReportMeta,
+  ReportPlayersDetails,
+  ReportPlayersRoles,
+  TableData,
+  TopPlayerDto,
 } from '@/types/fflogs'
-import { toNum } from '../types/typesUtils'
-import AbilityList from '@/views/fflogsComparison/bigPlayerView/abilityList.vue'
 
+const TOP_PLAYERS = 5
+
+// Every fetch here throws on failure: the component that asked shows the error next to what it was loading
 export const useFFLogsStore = defineStore('fflogs', () => {
-  // Cached OAuth token — fetched once on first API call, reused for all subsequent calls
-  const token = ref<string | null>(null)
-
-  // Keyed by report code to avoid re-fetching the same report across navigations
-  const reportMetadata = ref<Record<string, ReportMeta>>({})
-  const reportPlayers = ref<Record<string, ReportPlayers>>({})
-  const fightEvents = ref<Record<string, ReportFightEvents>>({})
-  const topPlayers = ref<Record<string, TopPlayerDto[]>>({})
-  // const topPlayersReport = ref<>()
-  const playerSummary = ref<Record<string, ReportPlayerSummary>>({})
-  const playerSmallSummary = ref<Record<string, PlayerSummary>>({})
-  const selectedPlayerGraphData = ref<Record<number, number[]>>()
-  const selectedPlayerTableData = ref<Record<number, TableData>>()
-  const selectedPlayerPhaseCombatTime = ref<Record<number, number>>({})
-
-  // Players who participated in the selected fights, with LimitBreak filtered out
-  const lastReportPlayers = ref<Actor[]>([])
-  const maxPlayerToCompare = ref<number>(5)
-
-  const loading = ref(false)
-  const error = ref<string | null>(null)
-
   // FFLogs rate limit state — useful for showing the user how many API points remain
   const quota = ref<RateLimitData | null>(null)
 
-  // Lazily fetches and caches the OAuth token using client credentials from .env
-  async function ensureToken() {
-    if (!token.value) {
-      token.value = await getToken()
+  // The player picked from the user's report, whom the others are compared with
+  const selectedPlayer = ref<PlayerFight>()
+  const selectedPlayerLoading = ref(false)
+  const selectedPlayerError = ref<string>()
+  let selection = 0
+
+  // Runs a query that also asks for rateLimitData, and keeps that
+  async function tracked<T extends { rateLimitData: RateLimitData }>(run: (token: string) => Promise<T>): Promise<T> {
+    const data = await run(await fflogsToken())
+    quota.value = data.rateLimitData
+    return data
+  }
+
+  // Title, times and all fights of a report
+  async function fetchReport(code: string): Promise<ReportMeta> {
+    const data = await tracked((token) => ql.fetchReportMeta(token, { code, fightIDs: [] }))
+    return data.reportData.report
+  }
+
+  // One fight of a report and who was in it
+  async function fetchFight(code: string, fightID: number): Promise<{ fight: Fight; phaseNames: EncounterPhases[] } & ReportPlayersRoles> {
+    const data = await tracked((token) => ql.fetchPlayerDetails(token, { code, fightIDs: [fightID] }))
+    const { fights, phases, playerDetails } = data.reportData.report
+    const fight = fights[0]
+    if (!fight) throw new Error(`The report has no fight ${fightID}`)
+    const roles = (playerDetails as ReportPlayersDetails).data.playerDetails as Partial<ReportPlayersRoles>
+    return { fight, phaseNames: phases, tanks: roles.tanks ?? [], healers: roles.healers ?? [], dps: roles.dps ?? [] }
+  }
+
+  // One player's damage by ability, over the whole fight or one phase of it
+  async function fetchPlayerTable(
+    code: string,
+    fight: Fight,
+    playerID: number,
+    range: Pick<PhaseRange, 'startTime' | 'endTime'> = fight,
+  ): Promise<TableData> {
+    const { startTime, endTime } = range
+    const data = await tracked((token) => ql.fetchReportPlayerSummary(token, { code, fightIDs: [fight.id], startTime, endTime, sourceID: playerID }))
+    return (data.reportData.report.table as { data: TableData }).data
+  }
+
+  async function fetchPlayerGraph(code: string, fight: Fight, playerID: number, range: PhaseRange): Promise<GraphData> {
+    const { startTime, endTime } = range
+    const data = await tracked((token) => ql.fetchPlayerGraph(token, { code, fightIDs: [fight.id], startTime, endTime, sourceID: playerID }))
+    return (data.reportData.report.graph as { data: GraphData }).data
+  }
+
+  async function fetchCasts(code: string, fight: Fight, playerID: number): Promise<Pick<PlayerFight, 'casts' | 'rates'>> {
+    const { startTime, endTime } = fight
+    const data = await tracked((token) => ql.fetchPlayerCasts(token, { code, fightIDs: [fight.id], startTime, endTime, sourceID: playerID }))
+    const { casts, combatantInfo } = data.reportData.report
+    return { casts: parseCasts(casts.data as CastEvent[]), rates: gearRates((combatantInfo.data as CombatantInfo[])[0]) }
+  }
+
+  async function fetchRedMage(code: string, fight: Fight, playerID: number): Promise<RedMageLog> {
+    const { startTime, endTime } = fight
+    const data = await tracked((token) => ql.fetchRedMage(token, { code, fightIDs: [fight.id], startTime, endTime, playerID }))
+    const { procs, deaths } = data.reportData.report
+    const own = (deaths.data as { timestamp: number; targetID: number }[]).filter((d) => d.targetID === playerID)
+    return { procs: procs.data as RedMageLog['procs'], deaths: own.map((d) => d.timestamp) }
+  }
+
+  async function fetchPlayerFight(
+    code: string,
+    fight: Fight,
+    phaseNames: EncounterPhases[],
+    player: { id: number; name: string; type: string },
+  ): Promise<PlayerFight> {
+    const ranges = phaseRanges(fight, phaseNames)
+    const [casts, redMage, ...phases] = await Promise.all([
+      fetchCasts(code, fight, player.id),
+      player.type === 'RedMage' ? fetchRedMage(code, fight, player.id) : undefined,
+      ...ranges.map(async (range): Promise<[number, PhaseData]> => {
+        const [table, graph] = await Promise.all([fetchPlayerTable(code, fight, player.id, range), fetchPlayerGraph(code, fight, player.id, range)])
+        return [range.id, { entries: table.entries ?? [], activeTime: activeTime(table), graph: totalGraph(graph) }]
+      }),
+    ])
+    return { name: player.name, ranges, phases: Object.fromEntries(phases), redMage, ...casts }
+  }
+
+  async function selectPlayer(code: string, fight: Fight, player?: PlayerDetails) {
+    const current = ++selection
+    selectedPlayer.value = undefined
+    selectedPlayerError.value = undefined
+    selectedPlayerLoading.value = !!player
+    if (!player) return
+    try {
+      const loaded = await fetchPlayerFight(code, fight, [], player)
+      // Another player was picked while this one loaded
+      if (current === selection) selectedPlayer.value = loaded
+    } catch (e) {
+      if (current === selection) selectedPlayerError.value = errorMessage(e)
+    } finally {
+      if (current === selection) selectedPlayerLoading.value = false
     }
   }
 
-  async function getSelectedPlayerTableDataByPhase(code: string, playerID: number) {
-    const fightID = reportMetadata.value[code]?.fights[0]?.id ?? 0
-    const fightEndTime = reportMetadata.value[code]?.fights[0]?.endTime ?? 0
-    const phases = reportMetadata.value[code]?.fights[0]?.phaseTransitions ?? []
-    for (let i = 1; i < phases.length + 1; i++) {
-      const phase = phases[i - 1]
-      if (!phase) return
-
-      const startTime = phases[i - 1]?.startTime ?? 0
-      const endTime = i === phases.length ? fightEndTime : (phases[i]?.startTime ?? 0)
-
-      console.log(startTime, endTime)
-
-      const data = await fetchPlayerSumary(code, [fightID], playerID, startTime, endTime)
-
-      if (!data?.damageDowntime && data?.combatTime) {
-        selectedPlayerPhaseCombatTime.value[i] = data?.combatTime
-      }
-      if (data?.combatTime && data?.damageDowntime) selectedPlayerPhaseCombatTime.value[i] = data?.combatTime - data?.damageDowntime
-
-      if (!selectedPlayerTableData.value) {
-        selectedPlayerTableData.value = {}
-      }
-      if (!data) {
-        return
-      }
-
-      selectedPlayerTableData.value[phase.id] = data
+  // The best ranked players of a job on a fight, at that fight's difficulty (FF Logs ranks the highest one by default),
+  // and the patches that can be filtered by
+  async function fetchTopPlayers(
+    job: string,
+    fight: Fight,
+    { region, patch, time }: OpponentFilters = {},
+  ): Promise<{ players: TopPlayerDto[]; patches: { id: number; name: string }[] }> {
+    if (!fight.encounterID) throw new Error("This fight isn't ranked on FF Logs, so there's nobody to compare with")
+    const seconds = (fight.endTime - fight.startTime) / 1000
+    const variables = {
+      specName: job,
+      encounterID: fight.encounterID,
+      difficulty: fight.difficulty,
+      serverRegion: region ?? null,
+      partition: patch ?? null,
+      filter: time ? `duration.${Math.max(0, Math.floor(seconds - time))}.${Math.ceil(seconds + time)}` : null,
     }
+    // Codegen's maybeValue: 'T' types every variable as required
+    const data = await tracked((token) => ql.fetchTopPlayers(token, variables as Parameters<typeof ql.fetchTopPlayers>[1]))
+    const { characterRankings, zone } = data.worldData.encounter
+    const rankings = characterRankings as CharacterRankings
+    if (rankings.error) throw new Error(`FF Logs: ${rankings.error}`)
+
+    const players = (rankings.rankings ?? []).slice(0, TOP_PLAYERS).map(({ name, spec, server, amount, report }) => ({
+      name,
+      spec,
+      server: server?.name,
+      amount,
+      report,
+    }))
+    // A patch is listed once for the global servers, then again for the Chinese and Korean ones. Newest first.
+    const patches = (zone.partitions ?? [])
+      .filter((p, i, all) => all.findIndex((other) => other.compactName === p.compactName) === i)
+      .map((p) => ({ id: p.id, name: p.compactName }))
+      .reverse()
+    return { players, patches }
   }
 
-  async function saveSelectedPlayer(code: string, playerID: number) {
-    const fightID = reportMetadata.value[code]?.fights[0]?.id ?? 0
-    const fightEndTime = reportMetadata.value[code]?.fights[0]?.endTime ?? 0
-    const phases = reportMetadata.value[code]?.fights[0]?.phaseTransitions ?? []
-    for (let i = 1; i < phases.length + 1; i++) {
-      const phase = phases[i - 1]
-      if (!phase) return
-
-      const startTime = phases[i - 1]?.startTime ?? 0
-      const endTime = i === phases.length ? fightEndTime : (phases[i]?.startTime ?? 0)
-
-      console.log(startTime, endTime)
-
-      const data = await fetchPlayerGraph(code, [fightID], playerID, startTime, endTime)
-      const totalGraph = data?.series?.find((graph) => graph.name === 'Total')
-
-      if (!selectedPlayerGraphData.value) {
-        selectedPlayerGraphData.value = {}
-      }
-
-      selectedPlayerGraphData.value[phase.id] = totalGraph?.data ?? []
-    }
-    getSelectedPlayerTableDataByPhase(code, playerID)
+  // A page of a character's newest public reports. Throws when FF Logs doesn't know or show the character.
+  async function fetchRecentReports(character: FFLogsCharacter, page = 1): Promise<{ total: number; reports: RecentReport[] }> {
+    const variables = { ...characterArgs(character), page } as unknown as Parameters<typeof ql.fetchCharacterRecentReports>[1]
+    const data = await tracked((token) => ql.fetchCharacterRecentReports(token, variables))
+    const found = visible(character, data.characterData.character)
+    return { total: found.recentReports?.total ?? 0, reports: found.recentReports?.data ?? [] }
   }
 
-  // MARK: V2
-
-  function parseAllEvents(allEvents: ReportEvent[]) {
-    const eventsByAbility = new Map<number, AbilityEvent>()
-
-    for (const event of allEvents) {
-      // all abilities are doubled with damage calculated (snapshot) and damage (actual damage dealt)
-      // here we will focus only on damageCalculated
-      if (event.type !== 'calculatingdamage') {
-        continue
-      }
-
-      // checks if the ability is already stored
-      const abilityID = event.ability.guid
-      const storedAbility = eventsByAbility.get(abilityID)
-
-      if (storedAbility) {
-        // check if it is first or second target by checking for how much % ist deviates from the stored damage
-        // or if it is closer to either
-
-        if (eventsByAbility.get(abilityID)?.totalOne) {
-        }
-
-        // ===========
-        // do stuff
-        // ======
-        // calculate ratio between {first target, second target} Base and {Crit, DH, cirect Crit}
-      } else {
-        const normalizedDamage = normalizeDamage(event.amount, event.multiplier)
-
-        // stores ability
-        eventsByAbility.set(abilityID, {
-          abilityID,
-          event: [event],
-          count: 1,
-          name: event.ability.name,
-          // whether to populate crit or base
-          ...(event.hitType === 1
-            ? { totalOne: normalizedDamage, baseDamageToCritDHRatio: -1 }
-            : { totalCritDHOne: normalizedDamage, baseDamageToCritDHRatio: -1 }),
-        })
-      }
-    }
+  // A character's ranked kills of a boss at one difficulty, on every job and patch, oldest first
+  async function fetchParses(character: FFLogsCharacter, encounterID: number, difficulty: number): Promise<Parse[]> {
+    const variables = { ...characterArgs(character), encounterID, difficulty } as unknown as Parameters<typeof ql.fetchCharacterParses>[1]
+    const data = await tracked((token) => ql.fetchCharacterParses(token, variables))
+    const rankings = visible(character, data.characterData.character).encounterRankings as { ranks?: Parse[]; error?: string } | null
+    if (rankings?.error) throw new Error(`FF Logs: ${rankings.error}`)
+    return [...(rankings?.ranks ?? [])].sort((a, b) => a.startTime - b.startTime)
   }
 
-  function normalizeDamage(amount: number, multiplier: number) {
-    return amount / multiplier
+  // The bosses of the current expansion, by zone
+  let zones: Promise<EncounterZone[]> | undefined
+  function fetchEncounterZones(): Promise<EncounterZone[]> {
+    zones ??= tracked(ql.fetchEncounters)
+      .then((data) => data.worldData.expansions[0]?.zones.filter((zone) => zone.encounters.length) ?? [])
+      .catch((err) => {
+        zones = undefined
+        throw err
+      })
+    return zones
   }
 
-  function getDamageAverage(totalDamage: number, count: number) {
-    return totalDamage / count
-  }
-
-  // MARK: Querries
-
-  // FFLogs paginates events via nextPageTimestamp — this loops until all pages are collected.
-  // startTime advances each iteration to the timestamp where the previous page ended.
-  async function fetchAllEvents(code: string, fightIDs: number[] = [], startTime: number | undefined, endTime: number | undefined) {
+  // FFLogs paginates events via nextPageTimestamp, null on the last page — this loops until all pages are collected.
+  async function fetchAllEvents(code: string, fight: Fight): Promise<ReportEvent[]> {
+    const token = await fflogsToken()
     const allEvents: ReportEvent[] = []
-    if (!startTime || !endTime) {
-      error.value = 'startTime or EndTime is invalid'
-      return
+    let startTime: number | null = fight.startTime
+    while (startTime !== null) {
+      const data = await ql.fetchReportFightEvents(token, { code, fightIDs: [fight.id], startTime, endTime: fight.endTime })
+      const { data: events, nextPageTimestamp } = data.reportData.report.events
+      allEvents.push(...(events as ReportEvent[]))
+      startTime = nextPageTimestamp as number | null
     }
-    let queryStartTime = startTime
-
-    while (!queryStartTime) {
-      const data = await ql.fetchReportFightEvents(token.value!, { code, fightIDs, startTime: queryStartTime, endTime })
-      const parsedData = data.reportData.report.events.data as ReportEvent
-      allEvents.concat(parsedData)
-      queryStartTime = data.reportData.report.events.nextPageTimestamp
-    }
-
     return allEvents
   }
 
-  /**
-   * Fetches sumary data of a Single Player like rDPS, aDPS, nDPS, cDPS
-   */
-  async function fetchPlayerSumary(code: string, fightIDs: number[], playerID: number, fightStartTime: number, fightEndTime: number) {
-    if (!reportMetadata.value[code]) {
-      fetchReport(code, fightIDs)
-    }
-
-    if (!fightEndTime || !fightStartTime) {
-      return
-    }
-
-    const [rateLimitData, data] = await Promise.all([
-      ql.fetchRateLimitData(token.value!),
-      ql.fetchReportPlayerSummary(token.value!, { code, fightIDs, startTime: fightStartTime, endTime: fightEndTime, sourceID: playerID }),
-    ])
-
-    quota.value = rateLimitData.rateLimitData
-    const tableData = (data.reportData.report.table as { data: TableData }).data
-    playerSummary.value[code] = tableData
-    return tableData
-  }
-
-  // Fetches title, startTime, endTime, and the full fights list for a report.
-  // Rate limit and report data are fetched in parallel to save a round-trip.
-  async function fetchReport(code: string, fightIDs: number[]): Promise<ReportMeta | undefined> {
-    await ensureToken()
-
-    loading.value = true
-    error.value = null
-
-    let returnData: ReportMeta | undefined
-
-    try {
-      await ensureToken()
-
-      const [rateLimitData, reportData] = await Promise.all([
-        ql.fetchRateLimitData(token.value!),
-        ql.fetchReportMeta(token.value!, { code, fightIDs }),
-      ])
-
-      quota.value = rateLimitData.rateLimitData
-      returnData = reportData.reportData.report
-      reportMetadata.value[code] = returnData
-    } catch (e: unknown) {
-      error.value = e instanceof Error ? e.message : 'Unknown error'
-    } finally {
-      loading.value = false
-    }
-    return returnData
-  }
-
-  // Fetches all actors in the report and resolves which ones were active in the given fights.
-  // fightIDs defaults to [] which the FFLogs API interprets as "all fights".
-  async function fetchPlayers(code: string, fightIDs: number[] = []) {
-    if (reportPlayers.value[code]) return // already cached
-
-    loading.value = true
-    error.value = null
-
-    try {
-      await ensureToken()
-
-      const [rateLimitData, playersData] = await Promise.all([
-        ql.fetchRateLimitData(token.value!),
-        ql.fetchReportPlayers(token.value!, { code, fightIDs }),
-      ])
-
-      quota.value = rateLimitData.rateLimitData
-
-      const report = playersData.reportData.report
-      reportPlayers.value[code] = report
-
-      // friendlyPlayers is a flat list of actor IDs per fight — flatten and deduplicate
-      const activeIDs = new Set(report.fights.flatMap((f) => f.friendlyPlayers))
-      lastReportPlayers.value = curatePlayers(report.masterData.actors, activeIDs)
-    } catch (e: unknown) {
-      error.value = e instanceof Error ? e.message : 'Unknown error'
-    } finally {
-      loading.value = false
-    }
-  }
-
-  async function fetchTopPlayers(job: string, code: string): Promise<TopPlayerDto[]> {
-    const encounterID = reportMetadata.value[code]?.fights[0]?.encounterID
-    if (!encounterID) {
-      error.value = 'no fight'
-      return []
-    }
-    const data = await ql.fetchTopPlayers(token.value!, { specName: job, encounterID })
-
-    const topRankings = (data.worldData.encounter.characterRankings as CharacterRankings).rankings?.splice(0, maxPlayerToCompare.value) ?? []
-    const chads = topRankings.map((ranking) => ({
-      name: ranking.name,
-      spec: ranking.spec,
-      report: ranking.report as TopPlayerReport,
-    })) as TopPlayerDto[]
-
-    topPlayers.value[`${job}-${encounterID}`] = chads
-    return chads
-  }
-
-  async function fetchPlayerDetails(code: string, fightIDs: number[]): Promise<ReportPlayersRoles> {
-    await ensureToken()
-    const data = await ql.fetchPlayerDetails(token.value!, { fightIDs, code })
-    const typedData = data.reportData.report.playerDetails as ReportPlayersDetails
-    return typedData.data.playerDetails
-  }
-
-  /**
-   * Fetches sumary data of a Single Player like rDPS, aDPS, nDPS, cDPS
-   */
-  async function fetchPlayerGraph(code: string, fightIDs: number[], playerID: number, fightStartTime: number, fightEndTime: number) {
-    await ensureToken()
-
-    if (!fightEndTime || !fightStartTime) {
-      return
-    }
-
-    const [rateLimitData, data] = await Promise.all([
-      ql.fetchRateLimitData(token.value!),
-      ql.fetchPlayerGraph(token.value!, { code, fightIDs, startTime: fightStartTime, endTime: fightEndTime, sourceID: playerID }),
-    ])
-
-    quota.value = rateLimitData.rateLimitData
-    const graphData = (data.reportData.report.graph as { data: GraphData }).data
-    return graphData
-  }
-
-  // MARK: Helper functions
-
-  function curatePlayers(actors: Actor[], activeIDs: Set<number>): Actor[] {
-    // Limit Break appears as a player in friendlyPlayers but is not a real player slot
-    return actors.filter((a) => activeIDs.has(a.id) && a.subType !== 'LimitBreak')
-  }
-
-  function curatePlayerSummary(playerID: number, tableData: TableData | undefined): PlayerSummary | undefined {
-    if (!tableData) {
-      error.value = 'no Table Data'
-      return undefined
-    }
-    let totalDamage = 0
-    let aDPS = 0
-    let rDPS = 0
-    let nDPS = 0
-    let cDPS = 0
-    let totalCrit = 0
-    let totalDH = 0
-    let totalHit = 0
-    let totalHittableActions = 0
-    if (tableData.entries) {
-      tableData.entries.forEach((entry) => {
-        totalDamage += entry.total
-        rDPS += toNum(entry.totalRDPS)
-        aDPS += toNum(entry.totalADPS)
-        nDPS += toNum(entry.totalNDPS)
-        cDPS += toNum(entry.totalCDPS)
-
-        if (entry.hitCount) {
-          const cominedTotalHit = entry.hitCount + entry.multistrikeHitCount
-          totalCrit += entry.critHitCount / cominedTotalHit
-          totalDH += entry.multistrikeHitCount / cominedTotalHit
-
-          totalHittableActions++
-        }
-      })
-      totalHit += totalDH
-    }
-
-    playerSmallSummary.value[playerID] = {
-      totalDamage,
-      rDPS: calcDPS(rDPS, tableData) * 1000,
-      aDPS: calcDPS(aDPS, tableData) * 1000,
-      nDPS: calcDPS(nDPS, tableData) * 1000,
-      cDPS: calcDPS(cDPS, tableData) * 1000,
-      crit: totalCrit / totalHittableActions,
-      directHit: totalDH / totalHittableActions,
-    }
-    return playerSmallSummary.value[playerID]
-  }
-
-  function calcDPS(total: number, tableData: TableData): number {
-    if (!tableData.damageDowntime) {
-      return total / tableData.combatTime
-    }
-    const activeTime = tableData.combatTime - tableData.damageDowntime //idk why /1000 makes no difference here
-    return total / activeTime
-  }
-
   return {
-    token,
-    reports: reportMetadata,
-    loading,
-    reportPlayers,
-    lastReportPlayers,
-    topPlayers,
-    playerSmallSummary,
-    error,
     quota,
-    selectedPlayerGraphData,
-    selectedPlayerTableData,
-    selectedPlayerPhaseCombatTime,
+    selectedPlayer,
+    selectedPlayerLoading,
+    selectedPlayerError,
     fetchReport,
-    fetchPlayers,
-    fetchPlayerSumary,
-    curatePlayerSummary,
-    fetchPlayerGraph,
-    fetchAllEvents,
+    fetchFight,
+    fetchPlayerTable,
+    fetchPlayerFight,
+    selectPlayer,
     fetchTopPlayers,
-    fetchPlayerDetails,
-    saveSelectedPlayer,
+    fetchRecentReports,
+    fetchParses,
+    fetchEncounterZones,
+    fetchAllEvents,
   }
 })
+
+export const errorMessage = (e: unknown) => (e instanceof Error ? e.message : 'Unknown error')
+
+function visible<T extends { name: string; hidden: boolean }>(character: FFLogsCharacter, found: T | null): T {
+  if (!found) throw new Error(`${characterLabel(character)} isn't on FF Logs`)
+  if (found.hidden) throw new Error(`${found.name} has their logs hidden on FF Logs`)
+  return found
+}

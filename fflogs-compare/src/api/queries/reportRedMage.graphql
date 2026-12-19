@@ -1,0 +1,28 @@
+# What a Red Mage's casts don't show: procs they got but didn't use, and deaths, which empty the mana gauge.
+# The deaths are everyone's: FF Logs ignores targetID for them.
+query ReportRedMage($code: String!, $fightIDs: [Int!]!, $startTime: Float!, $endTime: Float!, $playerID: Int!) {
+  rateLimitData {
+    limitPerHour
+    pointsSpentThisHour
+    pointsResetIn
+  }
+  reportData {
+    report(code: $code) {
+      procs: events(
+        fightIDs: $fightIDs
+        startTime: $startTime
+        endTime: $endTime
+        sourceID: $playerID
+        dataType: Buffs
+        useAbilityIDs: false
+        filterExpression: "ability.name in ('Verfire Ready', 'Verstone Ready')"
+        limit: 10000
+      ) {
+        data
+      }
+      deaths: events(fightIDs: $fightIDs, startTime: $startTime, endTime: $endTime, dataType: Deaths) {
+        data
+      }
+    }
+  }
+}

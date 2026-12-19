@@ -1,4 +1,9 @@
 query ReportMeta($code: String!, $fightIDs: [Int!]!) {
+  rateLimitData {
+    limitPerHour
+    pointsSpentThisHour
+    pointsResetIn
+  }
   reportData {
     report(code: $code) {
       title
@@ -7,6 +12,7 @@ query ReportMeta($code: String!, $fightIDs: [Int!]!) {
       fights(fightIDs: $fightIDs) {
         id
         encounterID
+        difficulty
         name
         kill
         startTime

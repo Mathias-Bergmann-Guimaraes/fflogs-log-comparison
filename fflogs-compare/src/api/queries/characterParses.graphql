@@ -1,0 +1,15 @@
+# partition -1: every patch. Historical: each kill's percentile is against the kills of its own time.
+query CharacterParses($id: Int, $name: String, $serverSlug: String, $serverRegion: String, $lodestoneID: Int, $encounterID: Int!, $difficulty: Int!) {
+  rateLimitData {
+    limitPerHour
+    pointsSpentThisHour
+    pointsResetIn
+  }
+  characterData {
+    character(id: $id, name: $name, serverSlug: $serverSlug, serverRegion: $serverRegion, lodestoneID: $lodestoneID) {
+      name
+      hidden
+      encounterRankings(encounterID: $encounterID, difficulty: $difficulty, partition: -1, timeframe: Historical)
+    }
+  }
+}

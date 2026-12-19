@@ -1,0 +1,46 @@
+<template>
+  <a-card size="small">
+    <!-- With the casts open, the wheel does the same over the graph as over them -->
+    <div @wheel="(event) => open && timeline?.wheel(event)">
+      <phase-graph
+        :data="their.phases[theirRange.id]!.graph"
+        :name="their.name"
+        :selected-player-data="own.phases[theirRange.id]?.graph ?? []"
+        :selected-player-name="ownName"
+        :view="open ? view : undefined"
+      />
+    </div>
+    <!-- Without padding, for the casts to line up with the graph above them -->
+    <a-collapse v-if="ownRange" v-model:active-key="openPanels" ghost class="[&_.ant-collapse-content-box]:p-0! [&_.ant-collapse-header]:px-0!">
+      <a-collapse-panel key="casts" header="Cast timeline">
+        <cast-timeline
+          ref="timeline"
+          :own="own"
+          :own-name="ownName"
+          :own-range="ownRange"
+          :their="their"
+          :their-range="theirRange"
+          :actions="actions"
+          @view="(visible) => (view = visible)"
+        />
+      </a-collapse-panel>
+    </a-collapse>
+  </a-card>
+</template>
+
+<script setup lang="ts">
+// Damage over time, and both rotations under it. Opening the casts zooms the graph to the part of the fight they show.
+import { computed, ref, useTemplateRef } from 'vue'
+import type { Actions } from '@/stores/fflogsAnalysis'
+import type { PhaseRange, PlayerFight } from '@/types/fflogs'
+import CastTimeline from './CastTimeline.vue'
+import PhaseGraph from './PhaseGraph.vue'
+import type { View } from './timeAxis'
+
+defineProps<{ own: PlayerFight; ownName: string; ownRange?: PhaseRange; their: PlayerFight; theirRange: PhaseRange; actions?: Actions }>()
+
+const timeline = useTemplateRef('timeline')
+const openPanels = ref<string[]>([])
+const open = computed(() => openPanels.value.includes('casts'))
+const view = ref<View>()
+</script>

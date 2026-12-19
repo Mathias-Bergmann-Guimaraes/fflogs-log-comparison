@@ -1,7 +1,18 @@
-query TopPlayers($encounterID: Int!, $specName: String!) {
+query TopPlayers($encounterID: Int!, $specName: String!, $difficulty: Int, $serverRegion: String, $partition: Int, $filter: String) {
+  rateLimitData {
+    limitPerHour
+    pointsSpentThisHour
+    pointsResetIn
+  }
   worldData {
     encounter(id: $encounterID) {
-      characterRankings(specName: $specName)
+      zone {
+        partitions {
+          id
+          compactName
+        }
+      }
+      characterRankings(specName: $specName, difficulty: $difficulty, serverRegion: $serverRegion, partition: $partition, filter: $filter)
     }
   }
 }

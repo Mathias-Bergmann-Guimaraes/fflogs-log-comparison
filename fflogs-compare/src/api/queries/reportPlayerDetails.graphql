@@ -1,7 +1,35 @@
+# The fights and their players in one query on purpose: asked in parallel for a report FF Logs hasn't loaded recently,
+# one of the two queries can come back with an empty list
 query ReportPlayerDetails($code: String!, $fightIDs: [Int!]!) {
+  rateLimitData {
+    limitPerHour
+    pointsSpentThisHour
+    pointsResetIn
+  }
   reportData {
     report(code: $code) {
       playerDetails(fightIDs: $fightIDs)
+      phases {
+        encounterID
+        phases {
+          id
+          name
+        }
+      }
+      fights(fightIDs: $fightIDs) {
+        id
+        encounterID
+        difficulty
+        name
+        kill
+        startTime
+        endTime
+        lastPhaseAsAbsoluteIndex
+        phaseTransitions {
+          id
+          startTime
+        }
+      }
     }
   }
 }

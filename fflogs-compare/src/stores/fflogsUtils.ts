@@ -1,14 +1,210 @@
-import type { ReportURL } from '@/types/fflogs'
+import type {
+  Ability,
+  AbilityEvent,
+  Cast,
+  EncounterPhases,
+  Fight,
+  GraphData,
+  HitDetail,
+  HitRates,
+  PhaseRange,
+  PlayerSummary,
+  ReportEvent,
+  ReportURL,
+  TableData,
+  TableEntry,
+} from '@/types/fflogs'
+import { toNum } from '@/types/typesUtils'
 
-export function parseReportURL(input: string): ReportURL {
+// Accepts a report link (fight in ?fight= or, as older links have it, #fight=) or a bare report code
+export function parseReportURL(input: string): ReportURL | undefined {
+  const text = input.trim()
+  if (/^(a:)?[a-z0-9]{16}$/i.test(text)) return { code: text }
+
+  let url: URL
   try {
-    const url = new URL(input)
-
-    return {
-      code: url.pathname.split('/').pop() ?? input,
-      fightIDs: url.searchParams.get('fight')?.split('.').map(Number) ?? [],
-    }
+    url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`)
   } catch {
-    return { code: '0', fightIDs: [] }
+    return undefined
   }
+  if (!/(^|\.)fflogs\.com$/i.test(url.hostname)) return undefined
+  const code = url.pathname.match(/\/reports\/((?:a:)?[a-z0-9]+)/i)?.[1]
+  if (!code) return undefined
+
+  const fight = url.searchParams.get('fight') ?? new URLSearchParams(url.hash.slice(1)).get('fight')
+  if (fight === 'last') return { code, fight }
+  // Several fights are joined with dots: the comparison is of one fight, so the first
+  const id = parseInt(fight ?? '', 10)
+  return id > 0 ? { code, fight: id } : { code }
+}
+
+// The fight a link points at. A link to the whole report gets its last boss kill, or else its last pull of a boss.
+// Fights without an encounterID are trash, which has no rankings to compare with.
+export function pickFight(fights: Fight[], wanted?: number | 'last'): Fight | undefined {
+  if (typeof wanted === 'number') return fights.find((f) => f.id === wanted)
+  const bosses = fights.filter((f) => f.encounterID)
+  if (wanted === 'last') return bosses.at(-1)
+  return bosses.filter((f) => f.kill).at(-1) ?? bosses.at(-1)
+}
+
+// Phase ids are FF Logs': the same id is the same phase in every log of the fight. Only fights with phases have any.
+// names: the report's phase names, by encounter
+export function phaseRanges(fight: Fight, names: EncounterPhases[] | null = []): PhaseRange[] {
+  const named = names?.find((e) => e.encounterID === fight.encounterID)?.phases ?? []
+  const phases = (fight.phaseTransitions as Fight['phaseTransitions'] | null) ?? []
+  if (!phases.length) return [{ id: 0, name: 'Full fight', startTime: fight.startTime, endTime: fight.endTime }]
+  return phases.map(({ id, startTime }, i) => ({
+    id,
+    name: named.find((p) => p.id === id)?.name ?? `P${id}`,
+    startTime,
+    endTime: phases[i + 1]?.startTime ?? fight.endTime,
+  }))
+}
+
+// Milliseconds FF Logs divides damage by for DPS: the fight without its downtime
+export const activeTime = (table: TableData) => table.combatTime - (table.damageDowntime ?? 0)
+
+export const perSecond = (total: number, ms: number) => (ms > 0 ? (total / ms) * 1000 : 0)
+
+export const countHits = (details: HitDetail[] = []) => details.reduce((sum, hit) => sum + hit.count, 0)
+
+export const isCrit = (hit: HitDetail) => hit.type.startsWith('Critical')
+
+// An ability's hits, for crit and direct hit rates. FF Logs can't see which ticks of a DoT crit and lists them all as
+// plain (it can for ground effects), so those are left out: they'd count as bad luck.
+export function ratedHits(entry: TableEntry) {
+  const others = entry.hitdetails ?? []
+  // hitdetails are the hits that weren't direct hits, multistrikedetails the ones that were
+  const direct = entry.multistrikedetails ?? []
+  const marked = [...direct, ...others.filter(isCrit)].some((hit) => hit.type.endsWith('Tick'))
+  return { others: marked ? others : others.filter((hit) => hit.type !== 'Tick'), direct }
+}
+
+export function summarize(table: TableData): PlayerSummary {
+  const entries = table.entries ?? []
+  const sum = (value: (entry: TableEntry) => number) => entries.reduce((total, entry) => total + value(entry), 0)
+  const time = activeTime(table)
+
+  const rated = entries.map(ratedHits)
+  const directHits = countHits(rated.flatMap((r) => r.direct))
+  const all = rated.flatMap((r) => [...r.direct, ...r.others])
+  const hits = countHits(all)
+  const crits = countHits(all.filter(isCrit))
+
+  return {
+    totalDamage: sum((e) => e.total),
+    rDPS: perSecond(
+      sum((e) => toNum(e.totalRDPS)),
+      time,
+    ),
+    aDPS: perSecond(
+      sum((e) => toNum(e.totalADPS)),
+      time,
+    ),
+    nDPS: perSecond(
+      sum((e) => toNum(e.totalNDPS)),
+      time,
+    ),
+    cDPS: perSecond(
+      sum((e) => toNum(e.totalCDPS)),
+      time,
+    ),
+    crit: hits ? crits / hits : 0,
+    directHit: hits ? directHits / hits : 0,
+  }
+}
+
+// The "Total" series as [seconds into the phase, DPS]. The gap between points depends on the phase's length, so two
+// logs only line up by time, never by index.
+export function totalGraph(graph: GraphData): [number, number][] {
+  const total = graph.series?.find((series) => series.name === 'Total')
+  return total?.data.map((dps, i) => [(i * total.pointInterval) / 1000, dps]) ?? []
+}
+
+export type CastEvent = { type: string; timestamp: number; ability: Ability }
+
+// A cast with a cast time is two events, begincast and cast; an interrupted one has only the first and isn't listed
+export function parseCasts(events: CastEvent[]): Cast[] {
+  const casts: Cast[] = []
+  let begun: CastEvent | undefined
+  for (const event of events) {
+    const { guid, name, abilityIcon: icon } = event.ability
+    if (event.type === 'begincast') begun = event
+    else if (event.type === 'cast') {
+      casts.push({ guid, name, icon, start: begun?.ability.guid === guid ? begun.timestamp : event.timestamp, end: event.timestamp })
+      begun = undefined
+    }
+  }
+  return casts
+}
+
+export type CombatantInfo = { simulatedCrit?: number; simulatedDirectHit?: number }
+
+// The chance to crit and direct hit FF Logs works out from the gear
+export const gearRates = (info: CombatantInfo | undefined): HitRates | undefined =>
+  info?.simulatedCrit && info.simulatedDirectHit !== undefined ? { crit: info.simulatedCrit, directHit: info.simulatedDirectHit } : undefined
+
+export function formatClock(ms: number) {
+  const seconds = Math.round(ms / 1000)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+// The Savage and Normal versions of a boss have the same encounter ID and name
+type Boss = { encounterID: number; difficulty: number }
+export const sameBoss = (a: Boss, b: Boss) => a.encounterID === b.encounterID && a.difficulty === b.difficulty
+
+// FF Logs' Savage difficulties: raids and criterion dungeons. Everything else, extremes and ultimates too, is "Normal" there.
+const SAVAGE = [101, 11]
+export const bossName = ({ name, difficulty }: { name: string; difficulty: number }) => (SAVAGE.includes(difficulty) ? `${name} (Savage)` : name)
+
+export const formatDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+
+export function groupBy<T, K>(items: readonly T[], key: (item: T) => K): Map<K, T[]> {
+  const groups = new Map<K, T[]>()
+  for (const item of items) groups.set(key(item), [...(groups.get(key(item)) ?? []), item])
+  return groups
+}
+
+export const formatSeconds = (ms: number | undefined) => (ms === undefined ? '–' : `${(ms / 1000).toFixed(1)}s`)
+
+// A signed, rounded rDPS difference
+export function formatGap(value: number | undefined) {
+  if (value === undefined) return '–'
+  const rounded = Math.round(value)
+  return `${rounded > 0 ? '+' : rounded < 0 ? '−' : ''}${Math.abs(rounded).toLocaleString()}`
+}
+
+// Ant's text type for one: green ahead, red behind
+export const gapType = (value: number) => (Math.round(value) > 0 ? 'success' : Math.round(value) < 0 ? 'danger' : undefined)
+
+export const castsIn = (casts: Cast[], range: PhaseRange) => casts.filter((c) => c.start >= range.startTime && c.start < range.endTime)
+
+// MARK: V2 (work in progress, not used yet)
+
+export function parseAllEvents(allEvents: ReportEvent[]) {
+  const eventsByAbility = new Map<number, AbilityEvent>()
+
+  for (const event of allEvents) {
+    // all abilities are doubled with damage calculated (snapshot) and damage (actual damage dealt)
+    // here we will focus only on calculateddamage
+    if (event.type !== 'calculateddamage') continue
+
+    const abilityID = event.ability.guid
+    // TODO: for an ability already stored, tell first from second target (by how far its damage is from the stored one),
+    // and calculate the ratio between {first target, second target} Base and {Crit, DH, direct Crit}
+    if (eventsByAbility.has(abilityID)) continue
+
+    const normalizedDamage = event.amount / event.multiplier
+    eventsByAbility.set(abilityID, {
+      abilityID,
+      event: [event],
+      count: 1,
+      name: event.ability.name,
+      // whether to populate crit or base
+      ...(event.hitType === 1
+        ? { totalOne: normalizedDamage, baseDamageToCritDHRatio: -1 }
+        : { totalCritDHOne: normalizedDamage, baseDamageToCritDHRatio: -1 }),
+    })
+  }
+  return eventsByAbility
 }

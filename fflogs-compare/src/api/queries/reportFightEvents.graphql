@@ -1,7 +1,7 @@
 query ReportFightEvents($code: String!, $fightIDs: [Int!]!, $startTime: Float!, $endTime: Float!) {
   reportData {
     report(code: $code) {
-      events(fightIDs: $fightIDs, startTime: $startTime, endTime: $endTime, dataType: DamageDone) {
+      events(fightIDs: $fightIDs, startTime: $startTime, endTime: $endTime, dataType: DamageDone, useAbilityIDs: false) {
         data
         nextPageTimestamp
       }

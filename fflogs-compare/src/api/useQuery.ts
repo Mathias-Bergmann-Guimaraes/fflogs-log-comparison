@@ -1,14 +1,12 @@
 // Each function here ties a raw .graphql query string to its codegen-generated types.
 // The ?raw Vite suffix imports the file as a plain string at build time — no GraphQL client needed.
+// Queries that also ask for rateLimitData keep the store's quota current without a request of their own.
 // To add a new query: create a .graphql file, run `npm run codegen`, then add a typed wrapper here.
 
 import { query } from '@/api/fflogs'
 import type {
-  RateLimitDataQuery,
   ReportMetaQuery,
   ReportMetaQueryVariables,
-  ReportPlayersQuery,
-  ReportPlayersQueryVariables,
   ReportFightEventsQuery,
   ReportFightEventsQueryVariables,
   ReportPlayerSummaryQuery,
@@ -19,30 +17,34 @@ import type {
   ReportPlayerDetailsQuery,
   ReportPlayerGraphQueryVariables,
   ReportPlayerGraphQuery,
+  CharacterParsesQuery,
+  CharacterParsesQueryVariables,
+  CharacterRecentReportsQuery,
+  CharacterRecentReportsQueryVariables,
   CharacterUltimateKillsQuery,
   CharacterUltimateKillsQueryVariables,
+  EncountersQuery,
+  ReportPlayerCastsQuery,
+  ReportPlayerCastsQueryVariables,
+  ReportRedMageQuery,
+  ReportRedMageQueryVariables,
 } from '@/api/__generated__/graphql'
 
-import rateLimitDataGql from '@/api/queries/rateLimitData.graphql?raw'
 import reportMetaGql from '@/api/queries/reportMeta.graphql?raw'
-import reportPlayersGql from '@/api/queries/reportPlayers.graphql?raw'
 import reportFightEvents from '@/api/queries/reportFightEvents.graphql?raw'
 import reportPlayerSummary from '@/api/queries/reportPlayerSummary.graphql?raw'
 import worldDataTopPlayers from '@/api/queries/worldDataTopPlayers.graphql?raw'
 import reportPlayerByJob from '@/api/queries/reportPlayerDetails.graphql?raw'
 import reportPlayerGraph from '@/api/queries/reportPlayerGraph.graphql?raw'
+import reportPlayerCasts from '@/api/queries/reportPlayerCasts.graphql?raw'
+import reportRedMage from '@/api/queries/reportRedMage.graphql?raw'
+import characterParses from '@/api/queries/characterParses.graphql?raw'
+import characterRecentReports from '@/api/queries/characterRecentReports.graphql?raw'
+import worldDataEncounters from '@/api/queries/worldDataEncounters.graphql?raw'
 import characterUltimateKills from '@/api/queries/characterUltimateKills.graphql?raw'
-
-export function fetchRateLimitData(token: string) {
-  return query<RateLimitDataQuery>(token, rateLimitDataGql)
-}
 
 export function fetchReportMeta(token: string, variables: ReportMetaQueryVariables) {
   return query<ReportMetaQuery, ReportMetaQueryVariables>(token, reportMetaGql, variables)
-}
-
-export function fetchReportPlayers(token: string, variables: ReportPlayersQueryVariables) {
-  return query<ReportPlayersQuery, ReportPlayersQueryVariables>(token, reportPlayersGql, variables)
 }
 
 // fetchReportData returns paginated damage events — use fetchAllEvents in the store to collect all pages
@@ -52,6 +54,10 @@ export function fetchReportFightEvents(token: string, variables: ReportFightEven
 
 export function fetchReportPlayerSummary(token: string, variables: ReportPlayerSummaryQueryVariables) {
   return query<ReportPlayerSummaryQuery, ReportPlayerSummaryQueryVariables>(token, reportPlayerSummary, variables)
+}
+
+export function fetchRedMage(token: string, variables: ReportRedMageQueryVariables) {
+  return query<ReportRedMageQuery, ReportRedMageQueryVariables>(token, reportRedMage, variables)
 }
 
 export function fetchTopPlayers(token: string, variables: TopPlayersQueryVariables) {
@@ -64,6 +70,23 @@ export function fetchPlayerDetails(token: string, variables: ReportPlayerDetails
 
 export function fetchPlayerGraph(token: string, variables: ReportPlayerGraphQueryVariables) {
   return query<ReportPlayerGraphQuery, ReportPlayerGraphQueryVariables>(token, reportPlayerGraph, variables)
+}
+
+// One player's casts and gear rates. A page holds 10000 events, far more than anyone casts in a fight.
+export function fetchPlayerCasts(token: string, variables: ReportPlayerCastsQueryVariables) {
+  return query<ReportPlayerCastsQuery, ReportPlayerCastsQueryVariables>(token, reportPlayerCasts, variables)
+}
+
+export function fetchCharacterRecentReports(token: string, variables: CharacterRecentReportsQueryVariables) {
+  return query<CharacterRecentReportsQuery, CharacterRecentReportsQueryVariables>(token, characterRecentReports, variables)
+}
+
+export function fetchCharacterParses(token: string, variables: CharacterParsesQueryVariables) {
+  return query<CharacterParsesQuery, CharacterParsesQueryVariables>(token, characterParses, variables)
+}
+
+export function fetchEncounters(token: string) {
+  return query<EncountersQuery>(token, worldDataEncounters)
 }
 
 // Each alias (e<encounter id>) is that encounter's encounterRankings JSON, whose totalKills is what's used
