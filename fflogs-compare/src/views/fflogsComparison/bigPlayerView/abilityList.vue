@@ -1,7 +1,11 @@
 <template>
-  <a-card size="small" title="Abilities">
+  <!-- Ant shrinks the title away when the switches need the room, so they go below it instead -->
+  <a-card size="small" title="Abilities" class="[&_.ant-card-head-title]:flex-none! [&_.ant-card-head-wrapper]:flex-wrap">
     <template #extra>
-      <a-segmented v-if="own" v-model:value="sortBy" :options="['Damage', 'Gap']" size="small" />
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <a-segmented v-if="hasGroups" v-model:value="view" :options="['Compact', 'Expanded']" size="small" />
+        <a-segmented v-if="own" v-model:value="sortBy" :options="['Damage', 'Gap']" size="small" />
+      </div>
     </template>
 
     <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pb-2 text-xs text-gray-400">
@@ -88,6 +92,8 @@ const FROM_CRITS = 0.5
 // Less than this share of the biggest ability is a sliver of a bar
 const MINOR = 0.03
 
+// Compact: similar abilities as one row, which opens to show them. Expanded: a row for every ability, with no groups.
+const view = ref<'Compact' | 'Expanded'>('Compact')
 const sortBy = ref<'Damage' | 'Gap'>('Damage')
 const all = ref(false)
 
@@ -136,7 +142,13 @@ function toRow({ name, own, their, parts }: AbilityPair, isPart = false): Row {
 }
 
 // Everything either player used: one that the other never did is a difference worth seeing
-const rows = computed(() => pairAbilities(props.own?.phase.entries ?? [], props.their.phase.entries).map((ability) => toRow(ability)))
+const abilities = computed(() => pairAbilities(props.own?.phase.entries ?? [], props.their.phase.entries))
+const hasGroups = computed(() => abilities.value.some((ability) => ability.parts.length))
+const rows = computed(() =>
+  abilities.value
+    .flatMap((ability) => (view.value === 'Expanded' && ability.parts.length ? ability.parts : [ability]))
+    .map((ability) => toRow(ability)),
+)
 
 // The groups whose abilities show below them
 const open = ref(new Set<string>())
