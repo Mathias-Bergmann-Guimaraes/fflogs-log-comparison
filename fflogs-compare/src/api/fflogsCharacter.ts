@@ -50,6 +50,10 @@ export function sameCharacter(a: FFLogsCharacter | undefined, b: FFLogsCharacter
   return !!a.name && same(a.name, b.name) && same(a.server, b.server) && (!a.region || !b.region || same(a.region, b.region))
 }
 
+// Names the character in keys, for what's kept about them
+export const characterKey = (c: FFLogsCharacter) =>
+  c.lodestoneId ? `lodestone-${c.lodestoneId}` : c.id ? `id-${c.id}` : [c.region, c.server, c.name].join('/').toLowerCase()
+
 // The OAuth token for FF Logs' public API, fetched once (again after a failure)
 let token: Promise<string> | undefined
 export function fflogsToken() {

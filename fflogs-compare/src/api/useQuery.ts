@@ -4,6 +4,7 @@
 // To add a new query: create a .graphql file, run `npm run codegen`, then add a typed wrapper here.
 
 import { query } from '@/api/fflogs'
+import type { RateLimitData } from '@/types/fflogs'
 import type {
   ReportMetaQuery,
   ReportMetaQueryVariables,
@@ -24,6 +25,7 @@ import type {
   CharacterUltimateKillsQuery,
   CharacterUltimateKillsQueryVariables,
   EncountersQuery,
+  LoggedReportFragment,
   ReportPlayerCastsQuery,
   ReportPlayerCastsQueryVariables,
   ReportEmboldenQuery,
@@ -43,6 +45,7 @@ import reportEmbolden from '@/api/queries/reportEmbolden.graphql?raw'
 import reportRedMage from '@/api/queries/reportRedMage.graphql?raw'
 import characterParses from '@/api/queries/characterParses.graphql?raw'
 import characterRecentReports from '@/api/queries/characterRecentReports.graphql?raw'
+import loggedReport from '@/api/queries/loggedReport.graphql?raw'
 import worldDataEncounters from '@/api/queries/worldDataEncounters.graphql?raw'
 import characterUltimateKills from '@/api/queries/characterUltimateKills.graphql?raw'
 
@@ -86,6 +89,22 @@ export function fetchPlayerCasts(token: string, variables: ReportPlayerCastsQuer
 
 export function fetchCharacterRecentReports(token: string, variables: CharacterRecentReportsQueryVariables) {
   return query<CharacterRecentReportsQuery, CharacterRecentReportsQueryVariables>(token, characterRecentReports, variables)
+}
+
+// Several reports in one request, each under an alias (r0, r1, ...). One that can't be seen (any more) is null.
+export function fetchLoggedReports(token: string, codes: string[]) {
+  const variables = codes.map((_, i) => `$c${i}: String!`).join(', ')
+  const reports = codes.map((_, i) => `r${i}: report(code: $c${i}) { ...LoggedReport }`).join('\n')
+  return query<{ rateLimitData: RateLimitData; reportData: Record<string, LoggedReportFragment | null> }>(
+    token,
+    `query LoggedReports(${variables}) {
+      rateLimitData { limitPerHour pointsSpentThisHour pointsResetIn }
+      reportData { ${reports} }
+    }
+    ${loggedReport}`,
+    Object.fromEntries(codes.map((code, i) => [`c${i}`, code])),
+    { missingAsNull: true },
+  )
 }
 
 export function fetchCharacterParses(token: string, variables: CharacterParsesQueryVariables) {

@@ -1,4 +1,6 @@
-query CharacterRecentReports($id: Int, $name: String, $serverSlug: String, $serverRegion: String, $lodestoneID: Int, $page: Int!) {
+# The character's 125 newest reports, all FF Logs gives (100 at most at once, and no pages past 5), without what's in them.
+# That's cheap, unlike their fights (loggedReport.graphql). revision, segments and endTime show whether one has changed.
+query CharacterRecentReports($id: Int, $name: String, $serverSlug: String, $serverRegion: String, $lodestoneID: Int) {
   rateLimitData {
     limitPerHour
     pointsSpentThisHour
@@ -11,47 +13,21 @@ query CharacterRecentReports($id: Int, $name: String, $serverSlug: String, $serv
       server {
         name
       }
-      recentReports(limit: 25, page: $page) {
+      newest: recentReports(limit: 100, page: 1) {
         total
         data {
           code
-          title
-          owner {
-            name
-          }
-          startTime
+          revision
+          segments
           endTime
-          zone {
-            name
-          }
-          masterData {
-            actors(type: "Player") {
-              id
-              name
-              server
-            }
-          }
-          phases {
-            encounterID
-            phases {
-              id
-              name
-              isIntermission
-            }
-          }
-          fights(killType: Encounters) {
-            id
-            encounterID
-            difficulty
-            name
-            kill
-            friendlyPlayers
-            startTime
-            endTime
-            bossPercentage
-            fightPercentage
-            lastPhaseAsAbsoluteIndex
-          }
+        }
+      }
+      older: recentReports(limit: 25, page: 5) {
+        data {
+          code
+          revision
+          segments
+          endTime
         }
       }
     }

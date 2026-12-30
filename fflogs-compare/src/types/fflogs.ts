@@ -1,13 +1,24 @@
-import type { CharacterRecentReportsQuery, EncountersQuery, ReportMetaQuery, ReportPlayerDetailsQuery } from '@/api/__generated__/graphql'
+import type { EncountersQuery, LoggedReportFragment, ReportMetaQuery, ReportPlayerDetailsQuery } from '@/api/__generated__/graphql'
 
 // Unwrap deeply nested query shapes into flat, reusable types.
 // Using index access keeps these in sync with codegen — no manual updates needed.
 export type ReportMeta = ReportMetaQuery['reportData']['report']
 export type Fight = ReportMeta['fights'][number]
 export type EncounterPhases = ReportPlayerDetailsQuery['reportData']['report']['phases'][number]
-export type FoundReport = CharacterRecentReportsQuery['characterData']['character']['recentReports']['data'][number]
+export type FoundReport = LoggedReportFragment
+// A report as one of a character's: only the fights they were in, so who else was isn't kept
 // own: the character's player uploaded it
-export type RecentReport = FoundReport & { own: boolean }
+export type RecentReport = Omit<FoundReport, 'masterData' | 'fights'> & {
+  fights: Omit<FoundReport['fights'][number], 'friendlyPlayers'>[]
+  own: boolean
+}
+// A character's newest reports
+export interface RecentReports {
+  reports: RecentReport[]
+  listed: number // how many of them FF Logs lists
+  capped: boolean // there are more than those
+  at: number // when FF Logs was last asked for the list
+}
 export type EncounterZone = EncountersQuery['worldData']['expansions'][number]['zones'][number]
 export type RateLimitData = ReportMetaQuery['rateLimitData']
 type IncompleteReportPlayersDetails = ReportPlayerDetailsQuery['reportData']['report']['playerDetails']

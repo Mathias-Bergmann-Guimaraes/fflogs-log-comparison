@@ -9,6 +9,7 @@ query ReportMeta($code: String!, $fightIDs: [Int!]!) {
       title
       startTime
       endTime
+      revision
       fights(fightIDs: $fightIDs) {
         id
         encounterID

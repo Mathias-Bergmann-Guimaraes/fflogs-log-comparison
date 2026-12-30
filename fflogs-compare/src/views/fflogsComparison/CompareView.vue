@@ -52,6 +52,14 @@
         </div>
 
         <opponent-filter-bar :filters="comparison.filters" :patches="patches" :kill="report.fight.kill" @change="(filters) => update({ filters })" />
+        <updated-at
+          v-if="rankedAt && !loadingRanked"
+          :at="rankedAt"
+          :loading="false"
+          :error="rankedUpdateError"
+          class="px-1 pb-2"
+          @refresh="loadRanked(true)"
+        />
         <div v-if="loadingRanked" class="flex justify-center p-8"><a-spin size="large" /></div>
         <a-alert v-else-if="rankedError" :type="rankedError.type" show-icon :message="rankedError.message" class="mt-2!" />
         <opponent-list v-else :opponents="ranked" />
@@ -85,6 +93,7 @@ import OpponentList from './OpponentList.vue'
 import OwnCharacter from './OwnCharacter.vue'
 import PlayerPicker from './PlayerPicker.vue'
 import ProgressView from './ProgressView.vue'
+import UpdatedAt from './UpdatedAt.vue'
 import { samePick, useCompareRoute, type PickedOpponent } from './useCompareRoute'
 
 const store = useFFLogsStore()
@@ -184,7 +193,8 @@ async function loadReport() {
 }
 
 async function fetchReport(code: string, wantedFight?: number | 'last'): Promise<LoadedReport> {
-  const { title, fights } = await store.fetchReport(code)
+  const { title, fights, error: outdated } = await store.fetchReport(code)
+  if (outdated) message.warning(`Showing this log as it was last opened. ${outdated}`)
   const fight = pickFight(fights, wantedFight)
   if (!fight) throw new Error(typeof wantedFight === 'number' ? `That report has no fight ${wantedFight}` : 'That report has no boss fights')
 
@@ -203,6 +213,8 @@ const patches = ref<{ id: number; name: string }[]>([])
 const loadingRanked = ref(false)
 const rankedError = ref<{ type: 'error' | 'info'; message: string }>()
 const compareError = ref<string>()
+const rankedAt = ref<number>() // when FF Logs gave them
+const rankedUpdateError = ref<string>()
 let rankedRequest = 0
 
 const picked = computed<Opponent[]>(() => comparison.value.vs)
@@ -229,18 +241,22 @@ async function addOwnKill(code: string, fightID: number, playerName?: string) {
   pickedList.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
 
-async function loadRanked() {
+// anew: ask FF Logs however recent they are
+async function loadRanked(anew = false) {
   const current = ++rankedRequest
+  rankedAt.value = undefined
   rankedError.value = undefined
   ranked.value = []
   loadingRanked.value = !!selected.value
   if (!report.value || !selected.value) return
   try {
     const { filters } = comparison.value
-    const top = await store.fetchTopPlayers(selected.value.type, report.value.fight, filters)
+    const top = await store.fetchTopPlayers(selected.value.type, report.value.fight, filters, anew ? 0 : undefined)
     if (current !== rankedRequest) return
-    patches.value = top.patches
-    ranked.value = top.players.map((player) => ({ code: player.report.code, fightID: player.report.fightID, ranked: player }))
+    rankedAt.value = top.at
+    rankedUpdateError.value = top.error
+    patches.value = top.value.patches
+    ranked.value = top.value.players.map((player) => ({ code: player.report.code, fightID: player.report.fightID, ranked: player }))
     if (!ranked.value.length) {
       const filtered = filters.region || filters.patch || filters.time
       rankedError.value = {
@@ -263,7 +279,7 @@ watch(
   },
   { immediate: true },
 )
-watch([selected, () => JSON.stringify(comparison.value.filters)], loadRanked, { immediate: true })
+watch([selected, () => JSON.stringify(comparison.value.filters)], () => loadRanked(), { immediate: true })
 
 async function copyLink() {
   try {

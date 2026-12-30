@@ -8,6 +8,7 @@ query ReportPlayerDetails($code: String!, $fightIDs: [Int!]!) {
   }
   reportData {
     report(code: $code) {
+      startTime
       playerDetails(fightIDs: $fightIDs)
       phases {
         encounterID

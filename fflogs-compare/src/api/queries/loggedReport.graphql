@@ -1,0 +1,41 @@
+# What My logs and My progress need of a report. fetchLoggedReports asks for several at once with it.
+fragment LoggedReport on Report {
+  code
+  title
+  owner {
+    name
+  }
+  startTime
+  endTime
+  zone {
+    name
+  }
+  masterData {
+    actors(type: "Player") {
+      id
+      name
+      server
+    }
+  }
+  phases {
+    encounterID
+    phases {
+      id
+      name
+      isIntermission
+    }
+  }
+  fights(killType: Encounters) {
+    id
+    encounterID
+    difficulty
+    name
+    kill
+    friendlyPlayers
+    startTime
+    endTime
+    bossPercentage
+    fightPercentage
+    lastPhaseAsAbsoluteIndex
+  }
+}

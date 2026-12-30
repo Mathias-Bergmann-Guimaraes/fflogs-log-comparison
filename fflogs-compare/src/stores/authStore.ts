@@ -1,12 +1,21 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { ApiError, apiFetch } from '@/api/backend'
+import { clearCache } from '@/api/fflogsCache'
 
 // features: what's been switched on for this account on the admin page (FEATURES in server/features.ts)
 export type User = { id: number; username: string; features: string[] }
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<User | null>(null)
+  // Whose logs were looked at is the account's business: the next one on this browser starts without them
+  watch(
+    () => user.value?.id,
+    (_, before) => {
+      if (before !== undefined) void clearCache()
+    },
+    { flush: 'sync' },
+  )
   // Resolves once the session cookie has been checked, so the router guard can await it
   let loaded: Promise<void> | null = null
 

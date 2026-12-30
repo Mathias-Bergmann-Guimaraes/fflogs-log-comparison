@@ -24,6 +24,12 @@
   scrollbar-color: #434343 transparent;
 }
 
+/* And on the list of a select */
+.ant-select-dropdown .rc-virtual-list-holder {
+  scrollbar-width: thin;
+  scrollbar-color: #434343 transparent;
+}
+
 /* Tailwind's preflight gives every <svg> `vertical-align: middle`, which pushes Ant's icons a few px
    below the text they sit next to (Ant positions them from the baseline). Put them back on it. */
 .anticon > svg {

@@ -156,7 +156,11 @@ export const sameBoss = (a: Boss, b: Boss) => a.encounterID === b.encounterID &&
 
 // FF Logs' Savage difficulties: raids and criterion dungeons. Everything else, extremes and ultimates too, is "Normal" there.
 const SAVAGE = [101, 11]
-export const bossName = ({ name, difficulty }: { name: string; difficulty: number }) => (SAVAGE.includes(difficulty) ? `${name} (Savage)` : name)
+export const isSavage = (difficulty: number) => SAVAGE.includes(difficulty)
+export const bossName = ({ name, difficulty }: { name: string; difficulty: number }) => (isSavage(difficulty) ? `${name} (Savage)` : name)
+
+// A boss at one difficulty as a single value, for a select
+export const bossKey = (encounterID: number, difficulty: number) => `${encounterID}.${difficulty}`
 
 export const formatDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 

@@ -1,14 +1,6 @@
 <template>
   <div class="flex flex-wrap items-center gap-2 pb-3">
-    <a-select
-      v-model:value="boss"
-      :options="bossOptions"
-      show-search
-      option-filter-prop="label"
-      placeholder="Pick a boss"
-      :dropdown-match-select-width="false"
-      class="min-w-48"
-    />
+    <boss-select v-model="boss" :zones="zones" />
     <a-select v-if="jobs.length" v-model:value="job" :options="jobs" :dropdown-match-select-width="false" class="min-w-40" />
     <a-radio-group v-if="shown.length" v-model:value="metric">
       <a-radio-button value="rdps">rDPS</a-radio-button>
@@ -18,8 +10,18 @@
 
   <a-alert v-if="error" type="error" show-icon :message="error" />
   <a-skeleton v-else-if="loading" active />
-  <a-empty v-else-if="!shown.length" :description="boss ? 'No ranked kills of this boss' : 'Pick a boss to see your kills of it'" />
+  <a-empty v-else-if="!boss" description="Pick a boss to see your kills of it" />
+  <best-pulls
+    v-else-if="!parses.length"
+    :character="character"
+    :boss="boss"
+    :comparable="comparable"
+    @open="(code, fight) => emit('open', code, fight)"
+    @compare="(code, fight) => emit('compare', code, fight)"
+    @refresh="load(true)"
+  />
   <template v-else>
+    <updated-at v-if="killsAt" :at="killsAt" :loading="refreshing" :error="updateError" @refresh="load(true)" />
     <VChart :option="option" style="height: 16rem" autoresize />
     <a-table
       :columns="columns"
@@ -35,11 +37,7 @@
         }}</span>
         <a-space v-else-if="column.key === 'actions'">
           <a-button size="small" @click="emit('open', record.report.code, record.report.fightID)">Open</a-button>
-          <a-button
-            v-if="compareWith && bossKey(compareWith.encounterID, compareWith.difficulty) === boss"
-            size="small"
-            @click="emit('compare', record.report.code, record.report.fightID)"
-          >
+          <a-button v-if="comparable" size="small" @click="emit('compare', record.report.code, record.report.fightID)">
             Compare with selected
           </a-button>
         </a-space>
@@ -55,38 +53,34 @@ import { sameCharacter, type FFLogsCharacter } from '@/api/fflogsCharacter'
 import { jobDisplayName } from '@/constants/jobs'
 import { parseColor } from '@/constants/parseColors'
 import { errorMessage, useFFLogsStore } from '@/stores/fflogsStore'
-import { bossName, formatClock, formatDate, groupBy } from '@/stores/fflogsUtils'
+import { bossKey, formatClock, formatDate, groupBy } from '@/stores/fflogsUtils'
 import type { EncounterZone, Fight, Parse } from '@/types/fflogs'
 import { axisStyle, tooltipStyle } from '@/views/bis-tracker/dashboard/chartTheme'
+import BestPulls from './BestPulls.vue'
+import BossSelect from './BossSelect.vue'
+import UpdatedAt from './UpdatedAt.vue'
 import { ownColor } from './colors'
 
 const props = defineProps<{
   character: FFLogsCharacter
-  // The fight the selected player is in, if one is: a kill of the same boss can be compared with it
+  // The fight the selected player is in, if one is: a kill or pull of the same boss can be compared with it
   compareWith?: Fight
 }>()
 const emit = defineEmits<{ open: [code: string, fight: number]; compare: [code: string, fight: number] }>()
 
 const store = useFFLogsStore()
 const zones = ref<EncounterZone[]>([])
-// A select's value has to be one value: the encounter and the difficulty
-const bossKey = (encounterID: number, difficulty: number) => `${encounterID}.${difficulty}`
 const boss = ref(props.compareWith && bossKey(props.compareWith.encounterID, props.compareWith.difficulty))
+const comparable = computed(() => !!props.compareWith && bossKey(props.compareWith.encounterID, props.compareWith.difficulty) === boss.value)
 const parses = ref<Parse[]>([])
+const killsAt = ref<number>() // when FF Logs gave the kills
+const updateError = ref<string>()
+const refreshing = ref(false)
 const job = ref<string>()
 const metric = ref<'rdps' | 'percent'>('rdps')
 const loading = ref(false)
 const error = ref<string>()
 let request = 0
-
-const bossOptions = computed(() =>
-  zones.value.flatMap(({ name, difficulties, encounters }) =>
-    difficulties.map((difficulty) => ({
-      label: difficulties.length > 1 ? `${name} (${difficulty.name})` : name,
-      options: encounters.map((e) => ({ value: bossKey(e.id, difficulty.id), label: bossName({ name: e.name, difficulty: difficulty.id }) })),
-    })),
-  ),
-)
 
 // Most played first
 const jobs = computed(() =>
@@ -141,22 +135,26 @@ const option = computed<EChartsOption>(() => {
   }
 })
 
-async function load() {
+// anew: ask FF Logs however recent the kills are, and keep showing them meanwhile
+async function load(anew = false) {
   const current = ++request
-  parses.value = []
+  if (!anew) parses.value = []
   error.value = undefined
-  loading.value = !!boss.value
+  loading.value = !!boss.value && !anew
+  refreshing.value = anew
   if (!boss.value) return
   const [encounterID, difficulty] = boss.value.split('.').map(Number) as [number, number]
   try {
-    const kills = await store.fetchParses(props.character, encounterID, difficulty)
+    const kills = await store.fetchParses(props.character, encounterID, difficulty, anew ? 0 : undefined)
     if (current !== request) return
-    parses.value = kills
+    parses.value = kills.value
+    killsAt.value = kills.at
+    updateError.value = kills.error
     if (!jobs.value.some((j) => j.value === job.value)) job.value = jobs.value[0]?.value
   } catch (e) {
     if (current === request) error.value = errorMessage(e)
   } finally {
-    if (current === request) loading.value = false
+    if (current === request) loading.value = refreshing.value = false
   }
 }
 
@@ -166,7 +164,7 @@ watch(
     if (fight) boss.value = bossKey(fight.encounterID, fight.difficulty)
   },
 )
-watch(boss, load, { immediate: true })
+watch(boss, () => load(), { immediate: true })
 watch(
   () => props.character,
   (now, before) => {

@@ -1,5 +1,5 @@
 // The user's recent logs as the My logs views show them
-import { bossName, groupBy } from '@/stores/fflogsUtils'
+import { bossKey, bossName, groupBy } from '@/stores/fflogsUtils'
 import type { RecentReport } from '@/types/fflogs'
 
 export type PhaseColor = 'kill' | 'gold' | 'purple' | 'blue' | 'green' | 'gray'
@@ -165,6 +165,27 @@ function summarizeBoss(key: string, pulls: Pull[], opening?: { code: string; fig
     open,
     opening: pulls.some(({ report, fight }) => report.code === opening?.code && fight.id === opening.fight),
   }
+}
+
+export interface DaySummary {
+  day: number // its midnight
+  boss: BossSummary
+}
+
+// A raid past midnight belongs to the evening it started on: a day lasts until this hour of the next
+const DAY_ENDS_AT = 6
+function raidDay(ms: number): number {
+  const start = new Date(ms)
+  return new Date(start.getFullYear(), start.getMonth(), start.getDate() - (start.getHours() < DAY_ENDS_AT ? 1 : 0)).getTime()
+}
+
+// How each day on one boss (a bossKey) went, newest first
+export function bestByDay(reports: RecentReport[], key: string): DaySummary[] {
+  const ofBoss = reports.map((report) => ({ ...report, fights: report.fights.filter((f) => bossKey(f.encounterID, f.difficulty) === key) }))
+  const pulls = mergeReports(ofBoss.filter((report) => report.fights.length)).flatMap((session) => session.pulls)
+  return [...groupBy(pulls, ({ start }) => raidDay(start))]
+    .map(([day, ofDay]) => ({ day, boss: summarizeBoss(key, ofDay) }))
+    .sort((a, b) => b.day - a.day)
 }
 
 export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
