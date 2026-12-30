@@ -16,7 +16,7 @@
         </a-tab-pane>
         <a-tab-pane key="mine" tab="My logs">
           <own-character v-slot="{ character }">
-            <my-logs :character="character" @open="(code, fight) => open(code, fight, character.name)" />
+            <my-logs :character="character" :opening="opening" @open="(code, fight) => open(code, fight, character.name)" />
           </own-character>
         </a-tab-pane>
         <a-tab-pane key="progress" tab="My progress">
@@ -120,6 +120,10 @@ let reportRequest = 0
 // Opened from the user's own logs: the player to pick and show once the report is there
 let wantedPlayer: string | undefined
 
+const opening = computed(() => {
+  const { report: code, fight } = comparison.value
+  return loading.value && code && typeof fight === 'number' ? { code, fight } : undefined
+})
 const players = computed(() => report.value?.columns.flat().map((p) => p.player) ?? [])
 const selected = computed(() => players.value.find((p) => p.id === comparison.value.player))
 

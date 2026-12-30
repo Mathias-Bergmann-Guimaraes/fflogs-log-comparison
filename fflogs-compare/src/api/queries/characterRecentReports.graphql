@@ -8,14 +8,36 @@ query CharacterRecentReports($id: Int, $name: String, $serverSlug: String, $serv
     character(id: $id, name: $name, serverSlug: $serverSlug, serverRegion: $serverRegion, lodestoneID: $lodestoneID) {
       name
       hidden
-      recentReports(limit: 10, page: $page) {
+      server {
+        name
+      }
+      recentReports(limit: 25, page: $page) {
         total
         data {
           code
           title
+          owner {
+            name
+          }
           startTime
+          endTime
           zone {
             name
+          }
+          masterData {
+            actors(type: "Player") {
+              id
+              name
+              server
+            }
+          }
+          phases {
+            encounterID
+            phases {
+              id
+              name
+              isIntermission
+            }
           }
           fights(killType: Encounters) {
             id
@@ -23,6 +45,12 @@ query CharacterRecentReports($id: Int, $name: String, $serverSlug: String, $serv
             difficulty
             name
             kill
+            friendlyPlayers
+            startTime
+            endTime
+            bossPercentage
+            fightPercentage
+            lastPhaseAsAbsoluteIndex
           }
         }
       }

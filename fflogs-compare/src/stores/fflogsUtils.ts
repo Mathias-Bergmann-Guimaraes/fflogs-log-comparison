@@ -4,6 +4,7 @@ import type {
   Cast,
   EncounterPhases,
   Fight,
+  FoundReport,
   GraphData,
   HitDetail,
   HitRates,
@@ -158,6 +159,25 @@ const SAVAGE = [101, 11]
 export const bossName = ({ name, difficulty }: { name: string; difficulty: number }) => (SAVAGE.includes(difficulty) ? `${name} (Savage)` : name)
 
 export const formatDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+
+export const formatTime = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+
+// The fights of a report the character was in: a report has everything its uploader logged, also without them.
+// A report names its uploader's character a second time without a server. After a rename or a world transfer it still has
+// the old name or server: then go by the name alone, and without that name either there's no telling, so keep them all.
+export function fightsWith(report: FoundReport, character: { name: string; server?: string }): FoundReport['fights'] {
+  const fights = report.fights ?? []
+  const named = (report.masterData?.actors ?? []).filter((a) => a.name === character.name)
+  if (!named.length) return fights
+  const sameServer = named.filter((a) => !a.server || a.server === character.server)
+  const ids = new Set((sameServer.length ? sameServer : named).map((a) => a.id))
+  return fights.filter((f) => f.friendlyPlayers?.some((id) => ids.has(id)))
+}
+
+// Whether the character's player uploaded the report: their FF Logs account can have another name, but then the character
+// is still the one a report names without a server
+export const isUploader = (report: FoundReport, name: string) =>
+  report.owner?.name === name || !!report.masterData?.actors?.some((a) => a.name === name && !a.server)
 
 export function groupBy<T, K>(items: readonly T[], key: (item: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>()

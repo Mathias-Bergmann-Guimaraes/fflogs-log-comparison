@@ -5,7 +5,9 @@ import type { CharacterRecentReportsQuery, EncountersQuery, ReportMetaQuery, Rep
 export type ReportMeta = ReportMetaQuery['reportData']['report']
 export type Fight = ReportMeta['fights'][number]
 export type EncounterPhases = ReportPlayerDetailsQuery['reportData']['report']['phases'][number]
-export type RecentReport = CharacterRecentReportsQuery['characterData']['character']['recentReports']['data'][number]
+export type FoundReport = CharacterRecentReportsQuery['characterData']['character']['recentReports']['data'][number]
+// own: the character's player uploaded it
+export type RecentReport = FoundReport & { own: boolean }
 export type EncounterZone = EncountersQuery['worldData']['expansions'][number]['zones'][number]
 export type RateLimitData = ReportMetaQuery['rateLimitData']
 type IncompleteReportPlayersDetails = ReportPlayerDetailsQuery['reportData']['report']['playerDetails']

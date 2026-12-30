@@ -2,7 +2,17 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { characterArgs, characterLabel, fflogsToken, type FFLogsCharacter } from '@/api/fflogsCharacter'
 import * as ql from '@/api/useQuery'
-import { activeTime, gearRates, parseCasts, phaseRanges, totalGraph, type CastEvent, type CombatantInfo } from '@/stores/fflogsUtils'
+import {
+  activeTime,
+  fightsWith,
+  gearRates,
+  isUploader,
+  parseCasts,
+  phaseRanges,
+  totalGraph,
+  type CastEvent,
+  type CombatantInfo,
+} from '@/stores/fflogsUtils'
 import { EMBOLDEN_HITS, EMBOLDEN_PARTY, emboldenBoost, type EmboldenBoost } from '@/stores/redMage'
 import type {
   Cast,
@@ -182,11 +192,18 @@ export const useFFLogsStore = defineStore('fflogs', () => {
   }
 
   // A page of a character's newest public reports. Throws when FF Logs doesn't know or show the character.
+  // The character's newest reports, each with only the boss fights they were in. FF Logs doesn't go past page 5.
   async function fetchRecentReports(character: FFLogsCharacter, page = 1): Promise<{ total: number; reports: RecentReport[] }> {
     const variables = { ...characterArgs(character), page } as unknown as Parameters<typeof ql.fetchCharacterRecentReports>[1]
     const data = await tracked((token) => ql.fetchCharacterRecentReports(token, variables))
     const found = visible(character, data.characterData.character)
-    return { total: found.recentReports?.total ?? 0, reports: found.recentReports?.data ?? [] }
+    const who = { name: found.name, server: found.server?.name }
+    const reports = (found.recentReports?.data ?? []).map((report) => ({
+      ...report,
+      fights: fightsWith(report, who),
+      own: isUploader(report, who.name),
+    }))
+    return { total: found.recentReports?.total ?? 0, reports }
   }
 
   // A character's ranked kills of a boss at one difficulty, on every job and patch, oldest first
