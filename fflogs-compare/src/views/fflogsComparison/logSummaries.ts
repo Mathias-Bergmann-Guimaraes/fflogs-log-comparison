@@ -1,6 +1,7 @@
 // The user's recent logs as the My logs views show them
+import { parseColor, parseTextColor } from '@/constants/parseColors'
 import { bossKey, bossName, groupBy } from '@/stores/fflogsUtils'
-import type { RecentReport } from '@/types/fflogs'
+import type { Parse, RecentReport } from '@/types/fflogs'
 
 export type PhaseColor = 'kill' | 'gold' | 'purple' | 'blue' | 'green' | 'gray'
 
@@ -8,6 +9,7 @@ export interface PullResult {
   kill: boolean
   phase?: string // "P4", or "P4–5" for the intermission between them. Only fights with phases have one
   phaseName?: string
+  phaseIndex?: number // where that phase comes in the fight, intermissions included
   health?: number // percentage the boss had left in that phase
   color: PhaseColor
 }
@@ -18,6 +20,17 @@ export interface PullSummary {
   startTime: number
   duration: number
   result: PullResult
+  done: number // how far it got, as a percentage of the fight
+  parse?: Parse // of a kill, if it's ranked
+}
+
+// The pulls of a boss that ended in the same phase, or that killed it
+export interface PullGroup {
+  label: string
+  name?: string
+  kills: boolean
+  duration: number // of all of them together
+  pulls: { pull: PullSummary; number: number }[] // number: which pull of the session it was
 }
 
 // How one session went on one boss
@@ -26,6 +39,7 @@ export interface BossSummary {
   name: string
   pulls: PullSummary[]
   kills: number
+  bestParse?: Parse // of those kills
   best: PullResult
   done: number // how far the best pull got, as a percentage of the fight
   open: PullSummary // what Open opens: the last kill, or else the pull that got furthest
@@ -52,14 +66,38 @@ export interface SessionSummary {
 }
 
 // Tailwind finds classes in the source, so they're written out
-export const phaseColors: Record<PhaseColor, { badge: string; bar: string }> = {
-  // Solid and glowing, to stand out from a wipe in the last phase
-  kill: { badge: 'bg-amber-400 text-black shadow-[0_0_10px] shadow-amber-400/60', bar: 'bg-amber-400 shadow-[0_0_10px] shadow-amber-400/60' },
-  gold: { badge: 'bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/60', bar: 'bg-amber-400' },
-  purple: { badge: 'bg-purple-500/20 text-purple-300 ring-1 ring-purple-400/60', bar: 'bg-purple-500' },
-  blue: { badge: 'bg-blue-500/20 text-blue-300 ring-1 ring-blue-400/60', bar: 'bg-blue-500' },
-  green: { badge: 'bg-green-500/20 text-green-300 ring-1 ring-green-400/60', bar: 'bg-green-500' },
-  gray: { badge: 'bg-gray-500/20 text-gray-300 ring-1 ring-gray-400/60', bar: 'bg-gray-500' },
+export const phaseColors: Record<PhaseColor, { badge: string; bar: string; tile: string }> = {
+  // Solid, to stand out from the wipes. Green, or the parse's colour where --kill (and --kill-text, on it) is set
+  kill: {
+    badge: 'bg-[color:var(--kill,#22c55e)] text-[color:var(--kill-text,black)]',
+    bar: 'bg-[color:var(--kill,#22c55e)]',
+    tile: 'border-[color:var(--kill,#22c55e)]/60 bg-[color:var(--kill,#22c55e)]/15 hover:border-[color:var(--kill,#22c55e)] hover:bg-[color:var(--kill,#22c55e)]/25',
+  },
+  gold: {
+    badge: 'bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/60',
+    bar: 'bg-amber-400',
+    tile: 'border-amber-400/40 bg-amber-400/8 hover:border-amber-400 hover:bg-amber-400/20',
+  },
+  purple: {
+    badge: 'bg-purple-500/20 text-purple-300 ring-1 ring-purple-400/60',
+    bar: 'bg-purple-500',
+    tile: 'border-purple-400/40 bg-purple-400/10 hover:border-purple-400 hover:bg-purple-400/20',
+  },
+  blue: {
+    badge: 'bg-blue-500/20 text-blue-300 ring-1 ring-blue-400/60',
+    bar: 'bg-blue-500',
+    tile: 'border-blue-400/40 bg-blue-400/10 hover:border-blue-400 hover:bg-blue-400/20',
+  },
+  green: {
+    badge: 'bg-green-700/20 text-green-500 ring-1 ring-green-700/70',
+    bar: 'bg-green-700',
+    tile: 'border-green-700/50 bg-green-700/10 hover:border-green-600 hover:bg-green-700/25',
+  },
+  gray: {
+    badge: 'bg-gray-500/20 text-gray-300 ring-1 ring-gray-400/60',
+    bar: 'bg-gray-500',
+    tile: 'border-slate-300/35 bg-slate-300/5 hover:border-slate-300 hover:bg-slate-300/15',
+  },
 }
 
 // From the last phase back; every phase before these is gray
@@ -79,6 +117,7 @@ function pullResult(fight: Fight, phases: Phases): PullResult {
     kill: false,
     phase: ended.isIntermission ? `P${number}–${number + 1}` : `P${number}`,
     phaseName: ended.name,
+    phaseIndex: fight.lastPhaseAsAbsoluteIndex,
     health,
     color: COUNTDOWN[real(phases) - number] ?? 'gray',
   }
@@ -121,7 +160,12 @@ function mergeReports(reports: RecentReport[]): { reports: RecentReport[]; pulls
   return [...new Set(sessions.values())].sort((a, b) => start(b) - start(a))
 }
 
-export function summarizeSessions(reports: RecentReport[], opening?: { code: string; fight: number }): SessionSummary[] {
+// parses: the character's ranked kills by bossKey, as far as they're known
+export function summarizeSessions(
+  reports: RecentReport[],
+  opening?: { code: string; fight: number },
+  parses?: Map<string, Parse[]>,
+): SessionSummary[] {
   return mergeReports(reports).map((session) => {
     const main = session.reports.reduce((a, b) => (b.fights.length > a.fights.length ? b : a))
     const uploads = [...session.reports]
@@ -136,36 +180,73 @@ export function summarizeSessions(reports: RecentReport[], opening?: { code: str
       startTime: session.pulls[0]?.start ?? main.startTime,
       endTime: last ? last.start + length(last.fight) : main.endTime,
       bosses: [...groupBy(session.pulls, ({ fight }) => `${fight.encounterID}.${fight.difficulty}`)].map(([key, pulls]) =>
-        summarizeBoss(key, pulls, opening),
+        summarizeBoss(key, pulls, opening, parses?.get(key)),
       ),
     }
   })
 }
 
-function summarizeBoss(key: string, pulls: Pull[], opening?: { code: string; fight: number }): BossSummary {
+function summarizeBoss(key: string, pulls: Pull[], opening?: { code: string; fight: number }, parses: Parse[] = []): BossSummary {
   const kills = pulls.filter(({ fight }) => fight.kill)
   // fightPercentage is what's left of the whole fight
   const left = ({ fight }: Pull) => fight.fightPercentage ?? 100
+  const done = (pull: Pull) => (pull.fight.kill ? 100 : 100 - left(pull))
   const best = kills.at(-1) ?? pulls.reduce((a, b) => (left(b) < left(a) ? b : a))
-  const summary = ({ report, fight, start }: Pull): PullSummary => ({
-    code: report.code,
-    id: fight.id,
-    startTime: start,
-    duration: length(fight),
-    result: pullResult(fight, report.phases?.find((e) => e.encounterID === fight.encounterID)?.phases ?? []),
-  })
+  const summary = (pull: Pull): PullSummary => {
+    const { report, fight, start } = pull
+    return {
+      code: report.code,
+      id: fight.id,
+      startTime: start,
+      duration: length(fight),
+      result: pullResult(fight, report.phases?.find((e) => e.encounterID === fight.encounterID)?.phases ?? []),
+      done: done(pull),
+      parse: fight.kill ? parseOf(pull, parses) : undefined,
+    }
+  }
   const open = summary(best)
+  const summaries = pulls.map(summary)
+  const ranked = summaries.flatMap(({ parse }) => parse ?? [])
   return {
     key,
     name: bossName(best.fight),
-    pulls: pulls.map(summary),
+    pulls: summaries,
     kills: kills.length,
+    bestParse: ranked.length ? ranked.reduce((a, b) => (b.historicalPercent > a.historicalPercent ? b : a)) : undefined,
     best: open.result,
-    done: best.fight.kill ? 100 : 100 - left(best),
+    done: open.done,
     open,
     opening: pulls.some(({ report, fight }) => report.code === opening?.code && fight.id === opening.fight),
   }
 }
+
+// The pulls by the phase they ended in, kills first and then from the first phase on. Without phases, all wipes are one group.
+export function groupPulls(pulls: PullSummary[]): PullGroup[] {
+  const order = ({ kill, phaseIndex }: PullResult) => (kill ? -Infinity : (phaseIndex ?? -1))
+  const numbered = pulls.map((pull, i) => ({ pull, number: i + 1 }))
+  return [...groupBy(numbered, ({ pull }) => order(pull.result))]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([, group]) => {
+      const { kill, phase, phaseName } = group[0]!.pull.result
+      return {
+        label: kill ? 'Kills' : (phase ?? 'Wipes'),
+        // Some of FF Logs' names start with the phase's number already
+        name: kill ? undefined : phaseName?.replace(/^(P|Phase )\d+\s*[:–-]\s*/i, ''),
+        kills: kill,
+        duration: group.reduce((sum, { pull }) => sum + pull.duration, 0),
+        pulls: group,
+      }
+    })
+}
+
+// The ranking of a kill, if it has one. FF Logs ranks one upload of it, which may not be the one shown.
+const parseOf = ({ report, fight, start }: Pull, parses: Parse[]) =>
+  parses.find((parse) => parse.report.code === report.code && parse.report.fightID === fight.id) ??
+  parses.find((parse) => Math.abs(parse.startTime - start) < SAME_PULL_MS)
+
+// What gives phaseColors.kill the parse's colour, on the element with those classes or one around it
+export const parseColors = (parse?: Parse) =>
+  parse && { '--kill': parseColor(parse.historicalPercent), '--kill-text': parseTextColor(parse.historicalPercent) }
 
 export interface DaySummary {
   day: number // its midnight

@@ -34,6 +34,7 @@ import LogCards from './LogCards.vue'
 import LogsByBoss from './LogsByBoss.vue'
 import UpdatedAt from './UpdatedAt.vue'
 import { summarizeSessions } from './logSummaries'
+import { useKillParses } from './useKillParses'
 import { useRecentReports } from './useRecentReports'
 
 const VIEW_KEY = 'my-logs-view'
@@ -47,8 +48,13 @@ const emit = defineEmits<{ open: [code: string, fight: number] }>()
 
 const logs = useRecentReports(() => props.character)
 
+const parses = useKillParses(
+  () => props.character,
+  () => logs.reports,
+)
+
 // All loaded logs together, so those of one session merge whichever page they came on
-const sessions = computed(() => summarizeSessions(logs.reports, props.opening))
+const sessions = computed(() => summarizeSessions(logs.reports, props.opening, parses.value))
 
 // The view picked last, kept in this browser
 function savedView() {

@@ -11,3 +11,6 @@ const brackets: readonly [min: number, color: string][] = [
 ]
 
 export const parseColor = (percent: number) => brackets.find(([min]) => Math.floor(percent) >= min)?.[1] ?? '#666666'
+
+// Readable on that colour: black, or white on the darker ones (grey, blue and purple)
+export const parseTextColor = (percent: number) => (['#666666', '#0070ff', '#a335ee'].includes(parseColor(percent)) ? 'white' : 'black')

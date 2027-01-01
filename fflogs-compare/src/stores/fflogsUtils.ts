@@ -150,6 +150,14 @@ export function formatClock(ms: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+// The same for what can go past an hour: "1:43:41"
+export function formatLongClock(ms: number) {
+  const seconds = Math.round(ms / 1000)
+  if (seconds < 3600) return formatClock(ms)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`
+}
+
 // The Savage and Normal versions of a boss have the same encounter ID and name
 type Boss = { encounterID: number; difficulty: number }
 export const sameBoss = (a: Boss, b: Boss) => a.encounterID === b.encounterID && a.difficulty === b.difficulty
