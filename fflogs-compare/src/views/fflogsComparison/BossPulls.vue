@@ -1,23 +1,21 @@
 <template>
   <div>
     <div
-      class="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 px-4 py-3 hover:bg-white/5 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem]"
+      class="relative grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 px-4 py-3 hover:bg-white/5 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem]"
       @click="toggleByClick($event, boss.key)"
     >
-      <div class="flex min-w-0 items-center gap-3">
-        <boss-icon v-if="icon" :boss="boss.key" :class="dimmed" />
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span class="max-w-full truncate" :class="dimmed" :title="title">{{ title }}</span>
-            <a-tag v-if="absent" class="m-0!">{{ absent }} wasn't in this fight</a-tag>
-          </div>
-          <div class="text-xs text-gray-400" :class="dimmed">
-            {{ formatDate(startTime) }}, {{ formatTime(startTime) }} ·
-            <upload-links :uploads="uploads" />
-          </div>
+      <boss-icon v-if="icon" :boss="boss.key" :class="dimmed" />
+      <div class="relative min-w-0" :class="{ '@2xl:pl-28': icon }">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span class="max-w-full truncate" :class="dimmed" :title="title">{{ title }}</span>
+          <a-tag v-if="absent" class="m-0!">{{ absent }} wasn't in this fight</a-tag>
+        </div>
+        <div class="text-xs text-gray-400" :class="dimmed">
+          {{ formatDate(startTime) }}, {{ formatTime(startTime) }} ·
+          <upload-links :uploads="uploads" />
         </div>
       </div>
-      <boss-progress :boss="boss" class="order-last col-span-2 @2xl:order-none @2xl:col-span-1" :class="dimmed">
+      <boss-progress :boss="boss" class="relative order-last col-span-2 @2xl:order-none @2xl:col-span-1" :class="dimmed">
         <pulls-toggle :boss="boss" :expanded="isExpanded(boss.key)" @click="toggle(boss.key)" />
       </boss-progress>
       <div class="flex items-center gap-3 justify-self-end">
