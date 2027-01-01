@@ -1,5 +1,5 @@
 <template>
-  <span class="leading-5 font-bold tabular-nums text-[color-mix(in_srgb,var(--kill)_70%,white)]" :style="parseColors(parse)" :title="title"
+  <span class="leading-5 font-bold tabular-nums text-[color-mix(in_srgb,var(--kill)_70%,white)] [text-shadow:0_0_10px_var(--kill-glow)]" :style="parseColors(parse)" :title="title"
     ><span class="sr-only">Parse </span>{{ Math.floor(parse.historicalPercent) }}</span
   >
 </template>

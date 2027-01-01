@@ -71,7 +71,7 @@ export const phaseColors: Record<PhaseColor, { badge: string; bar: string; tile:
   kill: {
     badge: 'bg-[color:var(--kill,#22c55e)] text-[color:var(--kill-text,black)]',
     bar: 'bg-[color:var(--kill,#22c55e)]',
-    tile: 'border-[color:var(--kill,#22c55e)]/60 bg-[color:var(--kill,#22c55e)]/15 hover:border-[color:var(--kill,#22c55e)] hover:bg-[color:var(--kill,#22c55e)]/25',
+    tile: 'border-[color:var(--kill,#22c55e)]/60 bg-[color:var(--kill,#22c55e)]/15 hover:border-[color:var(--kill,#22c55e)] hover:bg-[color:var(--kill,#22c55e)]/25 shadow-[0_0_10px_var(--kill-glow,transparent)]',
   },
   gold: {
     badge: 'bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/60',
@@ -244,9 +244,13 @@ const parseOf = ({ report, fight, start }: Pull, parses: Parse[]) =>
   parses.find((parse) => parse.report.code === report.code && parse.report.fightID === fight.id) ??
   parses.find((parse) => Math.abs(parse.startTime - start) < SAME_PULL_MS)
 
-// What gives phaseColors.kill the parse's colour, on the element with those classes or one around it
-export const parseColors = (parse?: Parse) =>
-  parse && { '--kill': parseColor(parse.historicalPercent), '--kill-text': parseTextColor(parse.historicalPercent) }
+// What gives phaseColors.kill the parse's colour, on the element with those classes or one around it. Only a 99 or 100 glows.
+export function parseColors(parse?: Parse) {
+  if (!parse) return undefined
+  const percent = parse.historicalPercent
+  const color = parseColor(percent)
+  return { '--kill': color, '--kill-text': parseTextColor(percent), '--kill-glow': percent >= 99 ? color : 'transparent' }
+}
 
 export interface DaySummary {
   day: number // its midnight
