@@ -44,7 +44,7 @@ export interface BossSummary {
   best: PullResult
   done: number // how far the best pull got, as a percentage of the fight
   open: PullSummary // what Open opens: the last kill, or else the pull that got furthest
-  opening: boolean // the page is loading one of its pulls
+  viewed: boolean // the fight opened last is one of its pulls
 }
 
 export interface Upload {
@@ -164,7 +164,7 @@ function mergeReports(reports: RecentReport[]): { reports: RecentReport[]; pulls
 // parses: the character's ranked kills by bossKey, as far as they're known
 export function summarizeSessions(
   reports: RecentReport[],
-  opening?: { code: string; fight: number },
+  viewed?: { code: string; fight: number },
   parses?: Map<string, Parse[]>,
 ): SessionSummary[] {
   return mergeReports(reports).map((session) => {
@@ -181,13 +181,13 @@ export function summarizeSessions(
       startTime: session.pulls[0]?.start ?? main.startTime,
       endTime: last ? last.start + length(last.fight) : main.endTime,
       bosses: [...groupBy(session.pulls, ({ fight }) => `${fight.encounterID}.${fight.difficulty}`)].map(([key, pulls]) =>
-        summarizeBoss(key, pulls, opening, parses?.get(key)),
+        summarizeBoss(key, pulls, viewed, parses?.get(key)),
       ),
     }
   })
 }
 
-function summarizeBoss(key: string, pulls: Pull[], opening?: { code: string; fight: number }, parses: Parse[] = []): BossSummary {
+function summarizeBoss(key: string, pulls: Pull[], viewed?: { code: string; fight: number }, parses: Parse[] = []): BossSummary {
   const kills = pulls.filter(({ fight }) => fight.kill)
   // fightPercentage is what's left of the whole fight
   const left = ({ fight }: Pull) => fight.fightPercentage ?? 100
@@ -217,7 +217,20 @@ function summarizeBoss(key: string, pulls: Pull[], opening?: { code: string; fig
     best: open.result,
     done: open.done,
     open,
-    opening: pulls.some(({ report, fight }) => report.code === opening?.code && fight.id === opening.fight),
+    viewed: pulls.some(({ report, fight }) => report.code === viewed?.code && fight.id === viewed.fight),
+  }
+}
+
+// A fight as its card in the list names it: how it ended and which pull of the session it was
+export function pullLabel(reports: RecentReport[], code: string, id: number): string | undefined {
+  for (const { bosses } of summarizeSessions(reports)) {
+    for (const { pulls } of bosses) {
+      const i = pulls.findIndex((pull) => pull.code === code && pull.id === id)
+      if (i < 0) continue
+      const { kill, phase, health } = pulls[i]!.result
+      const wipe = [phase, health !== undefined && `${health}% left`].filter(Boolean).join(' ') || 'Wipe'
+      return `${kill ? 'Kill' : wipe}, pull ${i + 1}`
+    }
   }
 }
 

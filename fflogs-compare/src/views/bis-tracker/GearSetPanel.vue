@@ -71,7 +71,7 @@
       <a-collapse-panel
         v-for="(group, i) in groups"
         :key="group.role"
-        :style="i < groups.length - 1 ? { borderBottom: '1px solid #303030', paddingBottom: '8px', marginBottom: '8px' } : undefined"
+        :style="i < groups.length - 1 ? { borderBottom: `1px solid ${cardBorder}`, paddingBottom: '8px', marginBottom: '8px' } : undefined"
       >
         <!-- Counts sit right next to the role name (not in #extra, which pins them to the far edge) -->
         <template #header>
@@ -107,6 +107,7 @@ import JobBisCard from './JobBisCard.vue'
 import RoleSummary from './RoleSummary.vue'
 import FloorBook from './FloorBook.vue'
 import { raidFloors } from '@/constants/raidFloors'
+import { cardBorder } from '@/constants/theme'
 import { jobsByRole } from '@/constants/jobs'
 import { materialDefs } from '@/constants/materials'
 import { useBisStore } from '@/stores/bisStore'

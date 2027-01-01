@@ -20,7 +20,7 @@
       </boss-progress>
       <div class="flex items-center gap-3 justify-self-end">
         <parse-number v-if="boss.bestParse" :parse="boss.bestParse" :label="boss.kills > 1 ? 'Best parse' : undefined" class="text-lg" />
-        <a-button size="small" :loading="boss.opening" @click="emit('open', boss.open.code, boss.open.id)">
+        <a-button size="small" @click="emit('open', boss.open.code, boss.open.id)">
           {{ boss.kills ? 'Open kill' : 'Open best pull' }}
         </a-button>
       </div>
@@ -51,6 +51,6 @@ const props = defineProps<{
   absent?: string // the user's character, when it was in none of the pulls: grays the row out
 }>()
 const emit = defineEmits<{ open: [code: string, fight: number] }>()
-const { isExpanded, toggle, toggleByClick } = useExpanded()
+const { isExpanded, toggle, toggleByClick } = useExpanded(props.boss.viewed ? [props.boss.key] : [])
 const dimmed = computed(() => props.absent && 'opacity-50 grayscale')
 </script>

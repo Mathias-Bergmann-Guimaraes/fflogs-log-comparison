@@ -10,7 +10,7 @@
         :boss="boss"
         icon
         :absent="isAbsent(boss) ? profile.fflogsCharacter?.name : undefined"
-        class="overflow-hidden rounded-lg border border-white/10 bg-white/5"
+        class="overflow-hidden card-surface"
         @open="(code, fight) => emit('open', code, fight)"
       />
     </template>
@@ -31,8 +31,8 @@ import { useKillParses } from './useKillParses'
 const props = defineProps<{
   report: WholeReport
   zones: EncounterZone[] // of every expansion, to sort the bosses by what they are
-  // The fight the page is loading, if it is
-  opening?: { code: string; fight: number }
+  // The fight opened last, if there is one
+  viewed?: { code: string; fight: number }
 }>()
 const emit = defineEmits<{ open: [code: string, fight: number] }>()
 
@@ -41,7 +41,7 @@ const parses = useKillParses(
   () => profile.fflogsCharacter,
   () => [props.report],
 )
-const sessions = computed(() => summarizeSessions([props.report], props.opening, parses.value))
+const sessions = computed(() => summarizeSessions([props.report], props.viewed, parses.value))
 
 // The ids of the fights the character was in. Nobody is absent without a character.
 const attended = computed(() => {

@@ -1,3 +1,5 @@
+import { cardBackground, cardBorder } from '@/constants/theme'
+
 // Shared look for the dashboard's ECharts on Ant's dark theme.
 // Series colours: dark categorical slots, validated as a set against the dark card surface (#141414)
 // in this order with the dataviz validator: acquired, upgrade, tome, raid.
@@ -10,13 +12,13 @@ export const statusColors = {
   dungeon: '#8c8c8c',
 }
 
-export const SURFACE = '#141414'
+export const SURFACE = cardBackground
 
 export const textPrimary = 'rgba(255,255,255,0.85)'
 export const textSecondary = 'rgba(255,255,255,0.45)'
 
 export const axisStyle = {
-  axisLine: { lineStyle: { color: '#303030' } },
+  axisLine: { lineStyle: { color: cardBorder } },
   axisTick: { show: false },
   axisLabel: { color: textSecondary },
   splitLine: { lineStyle: { color: '#262626' } },
@@ -24,7 +26,7 @@ export const axisStyle = {
 
 export const tooltipStyle = {
   backgroundColor: '#1f1f1f',
-  borderColor: '#303030',
+  borderColor: cardBorder,
   textStyle: { color: textPrimary },
 }
 

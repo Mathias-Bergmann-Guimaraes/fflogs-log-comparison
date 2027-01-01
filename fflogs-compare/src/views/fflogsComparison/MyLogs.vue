@@ -41,8 +41,8 @@ const VIEW_KEY = 'my-logs-view'
 
 const props = defineProps<{
   character: FFLogsCharacter
-  // The fight the page is loading, if it is
-  opening?: { code: string; fight: number }
+  // The fight opened last, if there is one
+  viewed?: { code: string; fight: number }
 }>()
 const emit = defineEmits<{ open: [code: string, fight: number] }>()
 
@@ -54,7 +54,7 @@ const parses = useKillParses(
 )
 
 // All loaded logs together, so those of one session merge whichever page they came on
-const sessions = computed(() => summarizeSessions(logs.reports, props.opening, parses.value))
+const sessions = computed(() => summarizeSessions(logs.reports, props.viewed, parses.value))
 
 // The view picked last, kept in this browser
 function savedView() {

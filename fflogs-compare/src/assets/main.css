@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/* The look of an <a-card>, for cards that aren't one. Its colours are Ant's, set by constants/theme.ts. */
+@theme inline {
+  --color-card: var(--card-background);
+  --color-card-border: var(--card-border);
+}
+@utility card-surface {
+  @apply rounded-lg border border-card-border bg-card;
+}
+
 @layer base {
   body {
     @apply bg-gray-900 text-gray-100 min-h-screen;

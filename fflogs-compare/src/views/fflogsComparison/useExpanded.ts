@@ -1,8 +1,8 @@
-// Which cards of a list are expanded. A click anywhere on a card toggles it, except on a link or button in it.
+// Which cards of a list are expanded, at first those with the given keys. A click anywhere on a card toggles it, except on a link or button in it.
 import { ref } from 'vue'
 
-export function useExpanded() {
-  const expanded = ref(new Set<string>())
+export function useExpanded(initial: string[] = []) {
+  const expanded = ref(new Set(initial))
   const isExpanded = (key: string) => expanded.value.has(key)
   function toggle(key: string) {
     if (!expanded.value.delete(key)) expanded.value.add(key)

@@ -10,12 +10,15 @@ import {
   CalendarOutlined,
   CrownOutlined,
   DashboardOutlined,
+  FileSearchOutlined,
   FireOutlined,
   HomeOutlined,
+  LineChartOutlined,
   SettingOutlined,
   SkinOutlined,
   StarOutlined,
   TrophyOutlined,
+  UnorderedListOutlined,
 } from '@ant-design/icons-vue'
 import { useAuthStore } from '@/stores/authStore'
 
@@ -58,6 +61,10 @@ function lastHuntPage() {
   return 'huntsAll'
 }
 
+// One page for the three lists and the fights opened from them: going from one to another keeps what's on it
+const CompareView = () => import('@/views/fflogsComparison/CompareView.vue')
+const COMPARE_TABS: Record<string, string> = { mine: 'compareLogs', progress: 'compareProgress' }
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
@@ -69,8 +76,29 @@ const router = createRouter({
         {
           path: 'compare',
           name: 'compare',
-          component: () => import('@/views/fflogsComparison/CompareView.vue'),
           meta: { menuLabel: 'Logs Comparison', menuIcon: markRaw(BarChartOutlined) },
+          // Links from before the pages had their own paths: the report and fight are in the query, and the page in its tab
+          redirect: ({ query: { tab, ...query } }) => ({ name: COMPARE_TABS[String(tab)] ?? 'compareReport', query }),
+          children: [
+            {
+              path: 'report',
+              name: 'compareReport',
+              component: CompareView,
+              meta: { menuLabel: 'Paste a report', menuIcon: markRaw(FileSearchOutlined) },
+            },
+            {
+              path: 'logs',
+              name: 'compareLogs',
+              component: CompareView,
+              meta: { menuLabel: 'My logs', menuIcon: markRaw(UnorderedListOutlined) },
+            },
+            {
+              path: 'progress',
+              name: 'compareProgress',
+              component: CompareView,
+              meta: { menuLabel: 'My progress', menuIcon: markRaw(LineChartOutlined) },
+            },
+          ],
         },
         {
           // A submenu in the side menu: its children are the pages

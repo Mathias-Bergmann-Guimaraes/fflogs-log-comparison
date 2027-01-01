@@ -16,3 +16,11 @@ Vue 3 + ant-design-vue 4 (dark theme) + Tailwind v4. Build UI from Ant component
   the `!` suffix or `:style` there, and check that it actually applied.
 - Before calling a UI change done, picture the narrowest width it will get (a grid column, a table cell, a phone) and
   make sure nothing in it overlaps or overflows.
+
+## Theme
+
+- **Every card looks like an `<a-card>`** (the BiS dashboard is the reference): `#141414` background, `#303030` border, 8px corners. Use `<a-card>`, or
+  the `card-surface` class where it doesn't fit. Never a background or border of its own (`bg-white/5`, `bg-gray-800`, a hex).
+- The colours are Ant's own, taken from its dark theme in `src/constants/theme.ts`; `src/assets/main.css` makes `card-surface`, `bg-card` and
+  `border-card-border` (for lines inside a card) from them. Change the theme there and nowhere else.
+- Tiles and rows inside a card can have their own colours (phases, kills, hover).

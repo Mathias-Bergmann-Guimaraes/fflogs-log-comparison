@@ -8,7 +8,7 @@
           in {{ plural(group.pulls, 'pull') }}
         </span>
       </div>
-      <div class="overflow-hidden rounded-lg border border-white/10 bg-white/5">
+      <div class="overflow-hidden card-surface">
         <boss-pulls
           v-for="{ session, boss } in group.sessions"
           :key="session.key"
@@ -16,7 +16,7 @@
           :start-time="session.startTime"
           :uploads="session.uploads"
           :boss="boss"
-          class="border-t border-white/10 first:border-t-0"
+          class="border-t border-card-border first:border-t-0"
           @open="(code, fight) => emit('open', code, fight)"
         />
       </div>

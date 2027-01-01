@@ -11,7 +11,7 @@ const PAGE = 25
 // How old the list may be before looking for new logs without being asked to
 const CHECK_AFTER_MS = 2 * 60 * 1000
 
-const useLogs = defineStore('recentReports', () => {
+export const useLogs = defineStore('recentReports', () => {
   const store = useFFLogsStore()
   const auth = useAuthStore()
   const character = ref<FFLogsCharacter>()

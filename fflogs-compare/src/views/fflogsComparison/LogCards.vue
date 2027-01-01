@@ -9,7 +9,7 @@
         <article
           v-for="session in daySessions"
           :key="session.key"
-          class="flex min-w-0 flex-col gap-4 rounded-lg border border-white/10 bg-white/5 p-4"
+          class="flex min-w-0 flex-col gap-4 card-surface p-4"
           :class="{ 'cursor-pointer hover:border-white/30': session.bosses.length === 1 }"
           @click="session.bosses.length === 1 && toggleByClick($event, rowKey(session, session.bosses[0]!))"
         >
@@ -34,7 +34,7 @@
               <pulls-toggle :boss="boss" :expanded="isExpanded(rowKey(session, boss))" @click="toggle(rowKey(session, boss))" />
               <div class="flex items-center gap-3">
                 <parse-number v-if="boss.bestParse" :parse="boss.bestParse" :label="boss.kills > 1 ? 'Best parse' : undefined" class="text-lg" />
-                <a-button size="small" :loading="boss.opening" @click="emit('open', boss.open.code, boss.open.id)">
+                <a-button size="small" @click="emit('open', boss.open.code, boss.open.id)">
                   {{ boss.kills ? 'Open kill' : 'Open best pull' }}
                 </a-button>
               </div>
@@ -68,10 +68,12 @@ import { useExpanded } from './useExpanded'
 
 const props = defineProps<{ sessions: SessionSummary[] }>()
 const emit = defineEmits<{ open: [code: string, fight: number] }>()
-const { isExpanded, toggle, toggleByClick } = useExpanded()
 
 // With one boss the whole card expands, with several each has its own part of it
 const rowKey = (session: SessionSummary, boss: BossSummary) => `${session.key}.${boss.key}`
+const { isExpanded, toggle, toggleByClick } = useExpanded(
+  props.sessions.flatMap((session) => session.bosses.filter((boss) => boss.viewed).map((boss) => rowKey(session, boss))),
+)
 
 const formatDay = (ms: number) => new Date(ms).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 const days = computed(() => [...groupBy(props.sessions, (session) => formatDay(session.startTime))])

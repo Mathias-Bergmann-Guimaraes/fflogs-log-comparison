@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 
 import App from './App.vue'
 import router from './router'
+import { applyTheme } from './constants/theme'
 import Antd from 'ant-design-vue'
 import 'ant-design-vue/dist/reset.css'
 
@@ -45,4 +46,5 @@ app.use(createPinia())
 app.use(router)
 app.use(Antd)
 
+applyTheme()
 app.mount('#app')
