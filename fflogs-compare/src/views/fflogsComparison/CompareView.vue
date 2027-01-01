@@ -1,16 +1,11 @@
 <template>
   <div ref="root" style="padding: 2rem" class="min-h-screen">
     <a-breadcrumb v-if="onFight" class="mb-4!">
-      <a-breadcrumb-item>Logs Comparison</a-breadcrumb-item>
+      <!-- The list's name until the fight is there, or if it can't be loaded, so there's always a way back -->
       <a-breadcrumb-item
-        ><router-link :to="list">{{ route.meta.menuLabel }}</router-link></a-breadcrumb-item
+        ><router-link :to="list">{{ report ? bossName(report.fight) : route.meta.menuLabel }}</router-link></a-breadcrumb-item
       >
-      <template v-if="report">
-        <a-breadcrumb-item
-          ><router-link :to="list">{{ bossName(report.fight) }}</router-link></a-breadcrumb-item
-        >
-        <a-breadcrumb-item>{{ fightLabel }}</a-breadcrumb-item>
-      </template>
+      <a-breadcrumb-item v-if="report">{{ fightLabel }}</a-breadcrumb-item>
     </a-breadcrumb>
     <router-link v-else :to="{ name: 'home' }" class="inline-block mb-4 text-sm text-gray-400 hover:text-gray-100">&larr; Home</router-link>
     <!-- Without FF Logs credentials every query would fail, so explain instead of showing a dead form -->
