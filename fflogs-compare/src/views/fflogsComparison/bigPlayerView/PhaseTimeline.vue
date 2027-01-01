@@ -1,5 +1,6 @@
 <template>
-  <a-card ref="card" size="small">
+  <!-- The margin is for the line that stays at the top of the page (PlayerPicker.vue) -->
+  <a-card ref="card" size="small" class="scroll-mt-12">
     <!-- With the casts open, the wheel does the same over the graph as over them -->
     <div @wheel="(event) => open && timeline?.wheel(event)">
       <phase-graph

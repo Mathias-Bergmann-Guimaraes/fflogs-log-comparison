@@ -1,19 +1,14 @@
 <template>
   <a-card>
-    <a-card-meta :title="playerName">
-      <template #avatar>
-        <a-avatar :src="`/job/${playerSubType}.png`" />
-      </template>
-    </a-card-meta>
     <template #extra>
       <a-space>
         <a :href="reportLink" target="_blank" rel="noopener">Open log</a>
         <a-button size="small" @click="emit('close')">Close</a-button>
       </a-space>
     </template>
-    <player-stats :summary="playerSummaryData" />
+    <player-header :player-name="playerName" :player-sub-type="playerSubType" :summary="playerSummaryData" class="mb-4" />
 
-    <a-alert v-if="error ?? store.selectedPlayerError" type="error" show-icon :message="error ?? store.selectedPlayerError" class="mt-2!" />
+    <a-alert v-if="error ?? store.selectedPlayerError" type="error" show-icon :message="error ?? store.selectedPlayerError" />
     <a-skeleton v-else-if="!their || !own" active class="pt-2" />
     <a-tabs v-else type="card">
       <a-tab-pane v-for="{ id, name } in their.ranges" :key="id" :tab="name">
@@ -29,7 +24,7 @@ import { guaranteedHits } from '@/stores/fflogsAnalysis'
 import { errorMessage, useFFLogsStore } from '@/stores/fflogsStore'
 import type { EncounterPhases, Fight, PlayerFight, PlayerSummary } from '@/types/fflogs'
 import PhaseComparison from './bigPlayerView/PhaseComparison.vue'
-import PlayerStats from './PlayerStats.vue'
+import PlayerHeader from './PlayerHeader.vue'
 
 const store = useFFLogsStore()
 

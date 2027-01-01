@@ -1,7 +1,13 @@
 <template>
-  <div class="px-1 py-2 text-gray-400">
-    {{ report.title }} · {{ bossName(report.fight) }}, {{ report.fight.kill ? 'kill' : 'wipe' }} at
-    {{ formatClock(report.fight.endTime - report.fight.startTime) }}. Pick a player to compare.
+  <!-- Stays on screen, as the choice is for the opponents' cards further down too. On a phone only the choice does. -->
+  <div class="contents sm:sticky sm:top-0 sm:z-10 sm:flex sm:items-center sm:justify-between sm:bg-black">
+    <div class="px-1 py-2 text-gray-400">
+      {{ report.title }} · {{ bossName(report.fight) }}, {{ report.fight.kill ? 'kill' : 'wipe' }} at
+      {{ formatClock(report.fight.endTime - report.fight.startTime) }}. Pick a player to compare.
+    </div>
+    <div class="sticky top-0 z-10 bg-black px-1 py-2 text-right sm:static">
+      <a-segmented v-model:value="metric" :options="[...dpsMetrics]" size="small" aria-label="DPS on the cards" />
+    </div>
   </div>
   <div class="flex flex-col md:flex-row">
     <!-- Tanks and healers left, DPS right -->
@@ -23,7 +29,10 @@
 import { bossName, formatClock } from '@/stores/fflogsUtils'
 import type { LoadedReport, PlayerDetails } from '@/types/fflogs'
 import PlayerCard from './PlayerCard.vue'
+import { dpsMetrics, useDpsMetric } from './useDpsMetric'
 
 defineProps<{ report: LoadedReport; selectedID?: number }>()
 const emit = defineEmits<{ select: [player: PlayerDetails] }>()
+
+const metric = useDpsMetric()
 </script>

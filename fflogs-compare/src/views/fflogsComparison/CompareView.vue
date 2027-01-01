@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" style="padding: 2rem" class="min-h-screen">
+  <div ref="root" style="padding: 2rem" class="min-h-screen shrink-0">
     <a-breadcrumb v-if="onFight" class="mb-4!">
       <!-- The list's name until the fight is there, or if it can't be loaded, so there's always a way back -->
       <a-breadcrumb-item
