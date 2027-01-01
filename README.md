@@ -19,11 +19,40 @@ The app lives in [`fflogs-compare/`](fflogs-compare), one level down:
 ```sh
 cd fflogs-compare
 npm install
+npm run setup   # optional: a local account with a character, see below
 npm run dev
 ```
 
 `npm run dev` first runs `npm run codegen` (offline, no credentials needed), then starts both Vite (default <http://localhost:5173>) and the API server on port 3000;
 Vite proxies `/api` to it.
+
+### Local account
+
+`npm run setup` ([`scripts/setup.ts`](fflogs-compare/scripts/setup.ts)) gets a fresh clone ready to log in to. In the
+local database (`fflogs-compare/data/app.db`) it:
+
+1. makes the account `admin` and prints its password, **once**;
+2. claims [Ki To (Moogle)](https://eu.finalfantasyxiv.com/lodestone/character/16487377/) for it, with the name, world and
+   portrait read from the Lodestone. It becomes the account's FF Logs character, so **Logs Comparison → My logs** shows its
+   logs (once the FF Logs credentials below are in `.env`).
+
+Then run `npm run dev` and log in at <http://localhost:5173/login>.
+
+| Command | What it does |
+| --- | --- |
+| `npm run setup` | The above |
+| `npm run setup -- <Lodestone link or id>` | Claims that character instead of Ki To |
+| `npm run setup -- --reset-password` | Also gives an existing `admin` account a new password |
+
+- To choose the password, put `ADMIN_PASSWORD=...` (at least 8 characters) in `.env` before running it.
+- Running it again is safe, also with the dev server up: it only adds what's missing. It keeps the password, other claimed
+  characters and the FF Logs character already picked.
+- If the Lodestone is down, the account is still made; run it again later to add the character.
+- **Development only.** It skips the check that the character is yours (see [Claiming characters](#claiming-characters)),
+  so it refuses to run with `NODE_ENV=production` or a `DB_PATH` outside the project. On the live site, claim characters
+  in the profile.
+- `admin` is an ordinary account: the name gives it no extra rights. Features such as the hunt tracker are switched on
+  with `npm run admin -- enable admin hunts` or on the [admin page](#admin-page).
 
 ### Requirements
 
@@ -177,6 +206,7 @@ Run all of these from `fflogs-compare/`.
 | Script | What it does |
 | --- | --- |
 | `npm run dev` | Vite dev server (HMR + Vue DevTools), the admin page's Vite server on 5174, and the API server in watch mode |
+| `npm run setup` | Makes a local `admin` account with a claimed character (see [Local account](#local-account)) |
 | `npm run codegen` | Regenerates `src/api/__generated__/graphql.ts` from `schema.graphql` (runs before `dev` and `build`) |
 | `npm run schema:update` | Re-introspects the live FF Logs schema into `schema.graphql` (needs `.env` credentials) |
 | `npm run build` | Type-check and production build (parallel, via `npm-run-all2`) |

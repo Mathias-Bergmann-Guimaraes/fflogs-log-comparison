@@ -39,7 +39,7 @@ class LodestoneError extends Error {
 const newCode = () => CODE_PREFIX + [...randomBytes(8)].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('')
 
 // A Lodestone character link (any region's site) or just the number in it
-function parseLodestoneId(v: unknown): string | undefined {
+export function parseLodestoneId(v: unknown): string | undefined {
   if (typeof v !== 'string') return undefined
   const s = v.trim()
   const id = /^\d{1,12}$/.test(s) ? s : /finalfantasyxiv\.com\/lodestone\/character\/(\d{1,12})/i.exec(s)?.[1]
@@ -58,7 +58,7 @@ const decode = (html: string) =>
 const openTag = (element: string, classes: string) => `<${element}\\b[^>]*\\bclass="(?:[^"]*\\s)?(?:${classes})(?:\\s[^"]*)?"[^>]*>`
 
 // The character's page: who it is, and the text of its Character Profile (where the code goes)
-async function readLodestone(lodestoneId: string): Promise<{ character: LodestoneCharacter; profile: string }> {
+export async function readLodestone(lodestoneId: string): Promise<{ character: LodestoneCharacter; profile: string }> {
   let res: Response
   try {
     res = await fetch(`${LODESTONE}/${lodestoneId}/`, {
