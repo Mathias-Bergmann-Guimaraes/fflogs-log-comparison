@@ -12,6 +12,8 @@ export type RecentReport = Omit<FoundReport, 'masterData' | 'fights'> & {
   fights: Omit<FoundReport['fights'][number], 'friendlyPlayers'>[]
   own: boolean
 }
+// A report with every boss fight in it, and who was in each
+export type WholeReport = FoundReport & { own: boolean }
 // A character's newest reports
 export interface RecentReports {
   reports: RecentReport[]

@@ -40,6 +40,7 @@ import type {
   ReportPlayersRoles,
   TableData,
   TopPlayerDto,
+  WholeReport,
 } from '@/types/fflogs'
 
 const TOP_PLAYERS = 5
@@ -145,6 +146,25 @@ export const useFFLogsStore = defineStore('fflogs', () => {
       throw e
     }
   }
+
+  // A report with every boss pull in it, how far each got and who was in it. Always asked for, as a live log grows.
+  const fetchWholeReport = (code: string): Promise<Answer<WholeReport>> =>
+    kept(
+      `whole:${code}`,
+      0,
+      async () => {
+        const ask = async () => {
+          const report = (await tracked((token) => ql.fetchLoggedReports(token, [code]))).reportData.r0
+          if (!report) throw new NotVisibleError("That report doesn't exist or is private")
+          return report
+        }
+        const first = await ask()
+        // FF Logs can leave out the fights of a report it hasn't loaded recently
+        const report = first.fights?.length ? first : await ask()
+        return { ...report, fights: report.fights ?? [], own: false }
+      },
+      { code },
+    )
 
   // One fight of a report and who was in it
   async function fetchFight(code: string, fightID: number): Promise<{ fight: Fight; phaseNames: EncounterPhases[] } & ReportPlayersRoles> {
@@ -394,14 +414,17 @@ export const useFFLogsStore = defineStore('fflogs', () => {
     })
   }
 
-  // The bosses of the current expansion, by zone
-  async function fetchEncounterZones(): Promise<EncounterZone[]> {
-    const { value } = await kept('zones', ZONES_AGE, async () => {
+  // The bosses of every expansion by zone, the current expansion first
+  async function fetchExpansionZones(): Promise<EncounterZone[][]> {
+    const { value } = await kept('expansions', ZONES_AGE, async () => {
       const data = await tracked(ql.fetchEncounters)
-      return data.worldData.expansions[0]?.zones.filter((zone) => zone.encounters.length) ?? []
+      return data.worldData.expansions.map(({ zones }) => zones.filter((zone) => zone.encounters.length))
     })
     return value
   }
+
+  // Those of the current expansion
+  const fetchEncounterZones = async (): Promise<EncounterZone[]> => (await fetchExpansionZones())[0] ?? []
 
   // FFLogs paginates events via nextPageTimestamp, null on the last page — this loops until all pages are collected.
   async function fetchAllEvents(code: string, fight: Fight): Promise<ReportEvent[]> {
@@ -423,6 +446,7 @@ export const useFFLogsStore = defineStore('fflogs', () => {
     selectedPlayerLoading,
     selectedPlayerError,
     fetchReport,
+    fetchWholeReport,
     fetchFight,
     fetchPlayerTable,
     fetchPlayerFight,
@@ -432,6 +456,7 @@ export const useFFLogsStore = defineStore('fflogs', () => {
     keptRecentReports,
     fetchRecentReports,
     fetchParses,
+    fetchExpansionZones,
     fetchEncounterZones,
     fetchAllEvents,
   }

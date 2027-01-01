@@ -13,6 +13,7 @@
             :loading="loading"
             @search="openLink"
           />
+          <report-bosses v-if="wholeReport" :report="wholeReport" :zones="zones" :opening="opening" class="mt-4" @open="openPull" />
         </a-tab-pane>
         <a-tab-pane key="mine" tab="My logs">
           <own-character v-slot="{ character }">
@@ -85,7 +86,7 @@ import { LinkOutlined } from '@ant-design/icons-vue'
 import { hasFFLogsCredentials, MISSING_CREDENTIALS_MESSAGE } from '@/api/auth'
 import { errorMessage, useFFLogsStore } from '@/stores/fflogsStore'
 import { parseReportURL, pickFight, summarize } from '@/stores/fflogsUtils'
-import type { LoadedReport, Opponent, PlayerDetails } from '@/types/fflogs'
+import type { EncounterZone, LoadedReport, Opponent, PlayerDetails, WholeReport } from '@/types/fflogs'
 import AddOpponent from './AddOpponent.vue'
 import MyLogs from './MyLogs.vue'
 import OpponentFilterBar from './OpponentFilterBar.vue'
@@ -93,6 +94,7 @@ import OpponentList from './OpponentList.vue'
 import OwnCharacter from './OwnCharacter.vue'
 import PlayerPicker from './PlayerPicker.vue'
 import ProgressView from './ProgressView.vue'
+import ReportBosses from './ReportBosses.vue'
 import UpdatedAt from './UpdatedAt.vue'
 import { samePick, useCompareRoute, type PickedOpponent } from './useCompareRoute'
 
@@ -123,11 +125,16 @@ const resetMinutes = computed(() => {
 // MARK: The report
 
 const report = ref<LoadedReport>()
+// A report opened without a fight: its bosses are shown, to pick a pull from
+const wholeReport = ref<WholeReport>()
+const zones = ref<EncounterZone[]>([])
 const loading = ref(false)
 const error = ref<string>()
 let reportRequest = 0
 // Opened from the user's own logs: the player to pick and show once the report is there
 let wantedPlayer: string | undefined
+// The fight was picked from a list of pulls, which fills the screen above it
+let scrollToResults = false
 
 const opening = computed(() => {
   const { report: code, fight } = comparison.value
@@ -142,15 +149,27 @@ async function openLink() {
     reportRequest++
     loading.value = false
     report.value = undefined
+    wholeReport.value = undefined
     error.value = "That isn't an FF Logs report link or code"
     return
   }
   wantedPlayer = undefined
+  scrollToResults = false
+  wholeReport.value = undefined
   await openReport(parsed.code, parsed.fight)
+}
+
+// From the pasted report's own list, which stays
+async function openPull(code: string, fight: number) {
+  wantedPlayer = undefined
+  scrollToResults = true
+  await openReport(code, fight)
 }
 
 async function open(code: string, fight: number, playerName?: string) {
   wantedPlayer = playerName
+  scrollToResults = true
+  wholeReport.value = undefined
   link.value = ''
   await openReport(code, fight)
 }
@@ -168,12 +187,27 @@ async function loadReport() {
   if (code && report.value?.code === code && report.value.fight.id === fight) return
   const current = ++reportRequest
   const playerName = wantedPlayer
+  const scroll = scrollToResults
   wantedPlayer = undefined
+  scrollToResults = false
   error.value = undefined
   report.value = undefined
-  loading.value = !!code
-  if (!code) return
+  if (wholeReport.value?.code !== code) wholeReport.value = undefined
+  // Back from one of its pulls, the list is still there
+  loading.value = !!code && !(fight === undefined && wholeReport.value)
+  if (!code || !loading.value) return
   try {
+    if (fight === undefined) {
+      // Together, so the bosses don't change places once they're shown. Without the zones they're only sorted less well.
+      const [{ value, error: outdated }, expansions] = await Promise.all([store.fetchWholeReport(code), store.fetchExpansionZones().catch(() => [])])
+      if (current !== reportRequest) return
+      if (outdated) message.warning(`Showing this log as it was last opened. ${outdated}`)
+      if (!value.fights.length) throw new Error('That report has no boss fights')
+      zones.value = expansions.flat()
+      wholeReport.value = value
+      link.value ||= `https://www.fflogs.com/reports/${code}`
+      return
+    }
     const loaded = await fetchReport(code, fight)
     if (current !== reportRequest) return
     report.value = loaded
@@ -185,14 +219,13 @@ async function loadReport() {
   } finally {
     if (current === reportRequest) loading.value = false
   }
-  // The logs it was opened from fill the screen above it
-  if (current === reportRequest && playerName) {
+  if (current === reportRequest && scroll) {
     await nextTick()
     results.value?.scrollIntoView({ behavior: 'smooth' })
   }
 }
 
-async function fetchReport(code: string, wantedFight?: number | 'last'): Promise<LoadedReport> {
+async function fetchReport(code: string, wantedFight: number | 'last'): Promise<LoadedReport> {
   const { title, fights, error: outdated } = await store.fetchReport(code)
   if (outdated) message.warning(`Showing this log as it was last opened. ${outdated}`)
   const fight = pickFight(fights, wantedFight)

@@ -1,4 +1,4 @@
-# What My logs and My progress need of a report. fetchLoggedReports asks for several at once with it.
+# What My logs, My progress and a pasted report's list of pulls need of a report. fetchLoggedReports asks for several at once with it.
 fragment LoggedReport on Report {
   code
   title

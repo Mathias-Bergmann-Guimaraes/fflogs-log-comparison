@@ -174,15 +174,20 @@ export const formatDate = (ms: number) => new Date(ms).toLocaleDateString(undefi
 
 export const formatTime = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 
+// The ids a report has for the character. It names its uploader's character a second time without a server. After a world
+// transfer it still has the old server: then go by the name alone.
+export function playerIDs(report: FoundReport, character: { name?: string; server?: string }): Set<number> {
+  const named = (report.masterData?.actors ?? []).filter((a) => a.name === character.name)
+  const sameServer = named.filter((a) => !a.server || a.server === character.server)
+  return new Set((sameServer.length ? sameServer : named).flatMap((a) => a.id ?? []))
+}
+
 // The fights of a report the character was in: a report has everything its uploader logged, also without them.
-// A report names its uploader's character a second time without a server. After a rename or a world transfer it still has
-// the old name or server: then go by the name alone, and without that name either there's no telling, so keep them all.
+// Without their name in it (they may have been renamed since) there's no telling, so keep them all.
 export function fightsWith(report: FoundReport, character: { name: string; server?: string }): FoundReport['fights'] {
   const fights = report.fights ?? []
-  const named = (report.masterData?.actors ?? []).filter((a) => a.name === character.name)
-  if (!named.length) return fights
-  const sameServer = named.filter((a) => !a.server || a.server === character.server)
-  const ids = new Set((sameServer.length ? sameServer : named).map((a) => a.id))
+  const ids = playerIDs(report, character)
+  if (!ids.size) return fights
   return fights.filter((f) => f.friendlyPlayers?.some((id) => ids.has(id)))
 }
 

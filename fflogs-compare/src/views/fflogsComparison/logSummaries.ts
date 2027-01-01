@@ -1,7 +1,8 @@
 // The user's recent logs as the My logs views show them
 import { parseColor, parseTextColor } from '@/constants/parseColors'
-import { bossKey, bossName, groupBy } from '@/stores/fflogsUtils'
-import type { Parse, RecentReport } from '@/types/fflogs'
+import { ultimates } from '@/constants/ultimates'
+import { bossKey, bossName, groupBy, isSavage } from '@/stores/fflogsUtils'
+import type { EncounterZone, Parse, RecentReport } from '@/types/fflogs'
 
 export type PhaseColor = 'kill' | 'gold' | 'purple' | 'blue' | 'green' | 'gray'
 
@@ -218,6 +219,22 @@ function summarizeBoss(key: string, pulls: Pull[], opening?: { code: string; fig
     open,
     opening: pulls.some(({ report, fight }) => report.code === opening?.code && fight.id === opening.fight),
   }
+}
+
+// Hardest content first: ultimates, Savage, extremes, Unreal, then the rest. In each, as they were.
+// FF Logs doesn't say what kind of content a fight is, so this goes by its zone's name. Without zones, only ultimates and
+// the newer Savage fights are told apart.
+export function byContent(bosses: BossSummary[], zones: EncounterZone[]): BossSummary[] {
+  const rank = ({ key, name }: BossSummary) => {
+    const [encounterID, difficulty] = key.split('.').map(Number) as [number, number]
+    const zone = zones.find(({ encounters }) => encounters.some((e) => e.id === encounterID))?.name ?? ''
+    if (zone.startsWith('Ultimates') || ultimates.some((u) => u.name === name)) return 0
+    if (isSavage(difficulty) || zone.endsWith('(Savage)')) return 1
+    if (zone.endsWith('(Extreme)')) return 2
+    if (zone.endsWith('(Unreal)')) return 3
+    return 4
+  }
+  return [...bosses].sort((a, b) => rank(a) - rank(b))
 }
 
 // The pulls by the phase they ended in, kills first and then from the first phase on. Without phases, all wipes are one group.
