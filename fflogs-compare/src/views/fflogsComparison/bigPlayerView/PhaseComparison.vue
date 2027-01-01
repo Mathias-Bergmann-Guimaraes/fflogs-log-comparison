@@ -3,16 +3,16 @@
     <a-alert v-if="!ownPhase" type="info" show-icon :message="`${ownName}'s log doesn't get to this phase`" />
     <phase-timeline ref="timeline" :own="own" :own-name="ownName" :own-range="ownRange" :their="their" :their-range="theirRange" :actions="actions" />
     <a-alert v-if="speedNote" type="info" show-icon :message="speedNote.title" :description="speedNote.text" />
+    <red-mage-card
+      v-if="ownSide && ownRedMage && theirRedMage"
+      :own="ownRedMage"
+      :own-range="ownRange!"
+      :their="theirRedMage"
+      :their-range="theirRange"
+      @jump="(at) => timeline?.show(at)"
+    />
     <div class="flex flex-col lg:flex-row gap-4">
       <div v-if="ownSide" class="w-full lg:w-1/3 flex flex-col gap-4">
-        <red-mage-card
-          v-if="ownRedMage && theirRedMage"
-          :own="ownRedMage"
-          :own-range="ownRange!"
-          :their="theirRedMage"
-          :their-range="theirRange"
-          @jump="(at) => timeline?.show(at)"
-        />
         <crit-luck :own="ownSide" :their="theirSide" :guaranteed="guaranteed" />
         <discrepancy-list :rows="discrepancies(ownSide, theirSide, guaranteed)" />
       </div>
