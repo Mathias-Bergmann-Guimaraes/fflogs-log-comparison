@@ -2,9 +2,20 @@
   <!-- Ant shrinks the title away when the switches need the room, so they go below it instead -->
   <a-card size="small" title="Abilities" class="[&_.ant-card-head-title]:flex-none! [&_.ant-card-head-wrapper]:flex-wrap">
     <template #extra>
-      <div class="flex flex-wrap items-center justify-end gap-2">
-        <a-segmented v-if="hasGroups" v-model:value="view" :options="['Compact', 'Expanded']" size="small" />
-        <a-segmented v-if="own" v-model:value="sortBy" :options="['Damage', 'Gap']" size="small" />
+      <!-- No icons on a phone: a switch just fits there without one -->
+      <div class="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+        <div v-if="hasGroups" class="flex items-center gap-1.5">
+          <a-tooltip title="Similar abilities in one row, or each in its own">
+            <column-height-outlined aria-hidden="true" class="hidden! text-white/45! sm:inline-flex!" />
+          </a-tooltip>
+          <a-segmented v-model:value="view" :options="['Compact', 'Expanded']" size="small" aria-label="Rows" />
+        </div>
+        <div v-if="own" class="flex items-center gap-1.5">
+          <a-tooltip title="Sort by">
+            <swap-outlined :rotate="90" aria-hidden="true" class="hidden! text-white/45! sm:inline-flex!" />
+          </a-tooltip>
+          <a-segmented v-model:value="sortBy" :options="['Damage', 'Gap']" size="small" aria-label="Sort by" />
+        </div>
       </div>
     </template>
 
@@ -76,7 +87,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { DownOutlined, RightOutlined } from '@ant-design/icons-vue'
+import { ColumnHeightOutlined, DownOutlined, RightOutlined, SwapOutlined } from '@ant-design/icons-vue'
 import { actionIcon } from '@/api/xivActions'
 import { critShare, pairAbilities, type AbilityPair, type Side } from '@/stores/fflogsAnalysis'
 import { countHits, formatGap, gapType, perSecond } from '@/stores/fflogsUtils'
