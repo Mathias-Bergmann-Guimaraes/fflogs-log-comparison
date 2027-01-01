@@ -25,7 +25,7 @@
         </a-button>
       </div>
     </div>
-    <pull-grid v-if="isExpanded(boss.key)" :boss="boss" class="px-4 pt-1 pb-4" :class="dimmed" @open="(pull) => emit('open', pull.code, pull.id)" />
+    <pull-grid v-if="isExpanded(boss.key)" :boss="boss" class="px-4 pt-6 pb-10" :class="dimmed" @open="(pull) => emit('open', pull.code, pull.id)" />
   </div>
 </template>
 
