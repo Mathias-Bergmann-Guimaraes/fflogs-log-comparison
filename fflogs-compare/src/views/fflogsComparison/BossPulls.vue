@@ -4,14 +4,14 @@
       class="relative grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 px-4 py-3 hover:bg-white/5 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem]"
       @click="toggleByClick($event, boss.key)"
     >
-      <boss-icon v-if="icon" :boss="boss.key" :class="dimmed" />
+      <boss-icon v-if="icon" :boss="boss.key" :phase="icon === 'phase' ? boss.best.phaseIndex : undefined" :class="dimmed" />
       <div class="relative min-w-0" :class="{ '@2xl:pl-28': icon }">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span class="max-w-full truncate" :class="dimmed" :title="title">{{ title }}</span>
           <a-tag v-if="absent" class="m-0!">{{ absent }} wasn't in this fight</a-tag>
         </div>
         <div class="text-xs text-gray-400" :class="dimmed">
-          {{ formatDate(startTime) }}, {{ formatTime(startTime) }} ·
+          {{ time }} ·
           <upload-links :uploads="uploads" />
         </div>
       </div>
@@ -32,7 +32,6 @@
 <script setup lang="ts">
 // One boss of one session as a row that expands into its pulls. Its columns follow the width of the @container around it.
 import { computed } from 'vue'
-import { formatDate, formatTime } from '@/stores/fflogsUtils'
 import BossIcon from './BossIcon.vue'
 import BossProgress from './BossProgress.vue'
 import ParseNumber from './ParseNumber.vue'
@@ -44,10 +43,10 @@ import { useExpanded } from './useExpanded'
 
 const props = defineProps<{
   title: string
-  startTime: number
+  time: string
   uploads: Upload[]
   boss: BossSummary
-  icon?: boolean // show the boss' picture
+  icon?: boolean | 'phase' // show the boss' picture, or the one of the phase the best pull got to
   absent?: string // the user's character, when it was in none of the pulls: grays the row out
 }>()
 const emit = defineEmits<{ open: [code: string, fight: number] }>()

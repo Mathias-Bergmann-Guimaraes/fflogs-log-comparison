@@ -5,7 +5,7 @@
         v-for="boss in byContent(session.bosses, zones)"
         :key="boss.key"
         :title="boss.name"
-        :start-time="boss.pulls[0]!.startTime"
+        :time="`${formatDate(boss.pulls[0]!.startTime)}, ${formatTime(boss.pulls[0]!.startTime)}`"
         :uploads="session.uploads"
         :boss="boss"
         icon
@@ -22,7 +22,7 @@
 // and the bosses they weren't there for are grayed out.
 import { computed } from 'vue'
 import { useProfileStore } from '@/stores/profileStore'
-import { playerIDs } from '@/stores/fflogsUtils'
+import { formatDate, formatTime, playerIDs } from '@/stores/fflogsUtils'
 import type { EncounterZone, WholeReport } from '@/types/fflogs'
 import BossPulls from './BossPulls.vue'
 import { byContent, summarizeSessions, type BossSummary } from './logSummaries'

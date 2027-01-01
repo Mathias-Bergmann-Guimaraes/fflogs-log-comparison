@@ -10,7 +10,7 @@ export interface PullResult {
   kill: boolean
   phase?: string // "P4", or "P4–5" for the intermission between them. Only fights with phases have one
   phaseName?: string
-  phaseIndex?: number // where that phase comes in the fight, intermissions included
+  phaseIndex?: number // where that phase comes in the fight, intermissions included. Of a kill, the last phase
   health?: number // percentage the boss had left in that phase
   color: PhaseColor
 }
@@ -110,7 +110,8 @@ type Phases = RecentReport['phases'][number]['phases']
 function pullResult(fight: Fight, phases: Phases): PullResult {
   const health = fight.bossPercentage === null ? undefined : Math.ceil(fight.bossPercentage)
   const ended = phases[fight.lastPhaseAsAbsoluteIndex]
-  if (fight.kill || !ended) return { kill: fight.kill, health, color: fight.kill ? 'kill' : 'gray' }
+  if (fight.kill) return { kill: true, phaseIndex: phases.length ? phases.length - 1 : undefined, health, color: 'kill' }
+  if (!ended) return { kill: false, health, color: 'gray' }
   // Intermissions are phases to FF Logs too, but not in what players call P1, P2, ...
   const real = (list: Phases) => list.filter((p) => !p.isIntermission).length
   const number = real(phases.slice(0, fight.lastPhaseAsAbsoluteIndex + 1))

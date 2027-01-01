@@ -7,19 +7,15 @@
     <updated-at :at="logs.found.at" :loading="logs.loading" :error="logs.error" class="pb-4" @refresh="logs.refresh()" />
     <a-empty v-if="!logs.reports.length" description="No public logs yet" />
     <div v-else class="flex flex-wrap items-center gap-x-4 gap-y-2 pb-4">
-      <a-radio-group v-model:value="view" aria-label="Show logs as">
-        <a-radio-button value="cards"><appstore-outlined /> Cards</a-radio-button>
-        <a-radio-button value="bosses"><unordered-list-outlined /> By boss</a-radio-button>
-      </a-radio-group>
-      <a-typography-text v-if="view === 'bosses' && logs.hasOlder" type="secondary" class="text-xs">
+      <div class="flex items-center gap-2">
+        <span class="text-gray-400">Sort by</span>
+        <a-segmented v-model:value="sort" :options="sortOptions" size="small" aria-label="Sort by" />
+      </div>
+      <a-typography-text v-if="sort === 'fight' && logs.hasOlder" type="secondary" class="text-xs">
         Totals are for your {{ logs.reports.length }} newest logs
       </a-typography-text>
     </div>
-    <component
-      :is="view === 'cards' ? LogCards : LogsByBoss"
-      :sessions="sessions"
-      @open="(code: string, fight: number) => emit('open', code, fight)"
-    />
+    <log-cards :sessions="sessions" :sort="sort" @open="(code, fight) => emit('open', code, fight)" />
     <div class="flex flex-col items-center gap-3 pt-6">
       <a-button v-if="logs.hasOlder" :loading="logs.loading" @click="logs.loadOlder()">Load older logs</a-button>
     </div>
@@ -28,16 +24,18 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { AppstoreOutlined, UnorderedListOutlined } from '@ant-design/icons-vue'
 import type { FFLogsCharacter } from '@/api/fflogsCharacter'
 import LogCards from './LogCards.vue'
-import LogsByBoss from './LogsByBoss.vue'
 import UpdatedAt from './UpdatedAt.vue'
 import { summarizeSessions } from './logSummaries'
 import { useKillParses } from './useKillParses'
 import { useRecentReports } from './useRecentReports'
 
-const VIEW_KEY = 'my-logs-view'
+const SORT_KEY = 'my-logs-sort'
+const sortOptions = [
+  { value: 'date', label: 'Date' },
+  { value: 'fight', label: 'Fight' },
+]
 
 const props = defineProps<{
   character: FFLogsCharacter
@@ -56,19 +54,19 @@ const parses = useKillParses(
 // All loaded logs together, so those of one session merge whichever page they came on
 const sessions = computed(() => summarizeSessions(logs.reports, props.viewed, parses.value))
 
-// The view picked last, kept in this browser
-function savedView() {
+// The sort picked last, kept in this browser
+function savedSort() {
   try {
-    if (localStorage.getItem(VIEW_KEY) === 'bosses') return 'bosses'
+    if (localStorage.getItem(SORT_KEY) === 'fight') return 'fight'
   } catch {
     // Storage unavailable: use the default
   }
-  return 'cards'
+  return 'date'
 }
-const view = ref<'cards' | 'bosses'>(savedView())
-watch(view, (picked) => {
+const sort = ref<'date' | 'fight'>(savedSort())
+watch(sort, (picked) => {
   try {
-    localStorage.setItem(VIEW_KEY, picked)
+    localStorage.setItem(SORT_KEY, picked)
   } catch {
     // Storage unavailable: it just isn't remembered
   }

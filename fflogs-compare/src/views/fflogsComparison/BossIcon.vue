@@ -2,11 +2,11 @@
   <!-- Fills the height of the positioned element around it and fades out to the right, behind the text. Narrow cards have no room for it. -->
   <div class="pointer-events-none absolute inset-y-0 left-0 hidden w-40 @2xl:block" aria-hidden="true">
     <img
-      v-if="!failed"
+      v-if="image"
       :src="image"
       alt=""
       class="size-full object-cover [mask-image:linear-gradient(to_right,black_30%,transparent)]"
-      @error="failed = true"
+      @error="failed++"
     />
     <div v-else class="flex h-full w-28 items-center justify-center">
       <img :src="dutyIcon" alt="" class="size-10" />
@@ -22,13 +22,22 @@ import dungeonIcon from '@/assets/dungeon.png'
 import raidIcon from '@/assets/raid.png'
 import trialIcon from '@/assets/trial.png'
 
-// boss: its bossKey
-const props = defineProps<{ boss: string }>()
+// boss: its bossKey. phase: the phase to show, counted from 0 with intermissions. FF Logs only has pictures of those for
+// newer ultimates, and the API doesn't mention them: without one it's the boss' usual picture.
+const props = defineProps<{ boss: string; phase?: number }>()
 
 const ids = computed(() => props.boss.split('.').map(Number) as [encounterID: number, difficulty: number])
-const image = computed(() => `https://assets.rpglogs.com/img/ff/bosses/${ids.value[0]}-icon.jpg`)
-const failed = ref(false)
-watch(image, () => (failed.value = false))
+const images = computed(() => {
+  const files = props.phase === undefined ? ['icon'] : [`phase-${props.phase}-tile`, 'icon']
+  return files.map((file) => `https://assets.rpglogs.com/img/ff/bosses/${ids.value[0]}-${file}.jpg`)
+})
+// How many of them didn't load, so which one to try
+const failed = ref(0)
+const image = computed(() => images.value[failed.value])
+watch(
+  () => images.value.join(),
+  () => (failed.value = 0),
+)
 
 const dutyIcon = computed(() => {
   const [encounterID, difficulty] = ids.value
