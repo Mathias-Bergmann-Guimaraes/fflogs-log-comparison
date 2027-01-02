@@ -28,6 +28,10 @@ import type {
   LoggedReportFragment,
   ReportPlayerCastsQuery,
   ReportPlayerCastsQueryVariables,
+  ReportDeathsQuery,
+  ReportDeathsQueryVariables,
+  ReportHitsQuery,
+  ReportHitsQueryVariables,
   ReportEmboldenQuery,
   ReportEmboldenQueryVariables,
   ReportRedMageQuery,
@@ -41,6 +45,8 @@ import worldDataTopPlayers from '@/api/queries/worldDataTopPlayers.graphql?raw'
 import reportPlayerByJob from '@/api/queries/reportPlayerDetails.graphql?raw'
 import reportPlayerGraph from '@/api/queries/reportPlayerGraph.graphql?raw'
 import reportPlayerCasts from '@/api/queries/reportPlayerCasts.graphql?raw'
+import reportDeaths from '@/api/queries/reportDeaths.graphql?raw'
+import reportHits from '@/api/queries/reportHits.graphql?raw'
 import reportEmbolden from '@/api/queries/reportEmbolden.graphql?raw'
 import reportRedMage from '@/api/queries/reportRedMage.graphql?raw'
 import characterParses from '@/api/queries/characterParses.graphql?raw'
@@ -64,6 +70,14 @@ export function fetchReportPlayerSummary(token: string, variables: ReportPlayerS
 
 export function fetchRedMage(token: string, variables: ReportRedMageQueryVariables) {
   return query<ReportRedMageQuery, ReportRedMageQueryVariables>(token, reportRedMage, variables)
+}
+
+export function fetchDeaths(token: string, variables: ReportDeathsQueryVariables) {
+  return query<ReportDeathsQuery, ReportDeathsQueryVariables>(token, reportDeaths, variables)
+}
+
+export function fetchHits(token: string, variables: ReportHitsQueryVariables) {
+  return query<ReportHitsQuery, ReportHitsQueryVariables>(token, reportHits, variables)
 }
 
 export function fetchEmbolden(token: string, variables: ReportEmboldenQueryVariables) {

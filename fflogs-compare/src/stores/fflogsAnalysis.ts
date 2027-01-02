@@ -5,8 +5,8 @@ import type { Cast, HitRates, PhaseData, TableEntry } from '@/types/fflogs'
 import { toNum } from '@/types/typesUtils'
 
 // A direct hit does 25% more. A crit does 35% more plus the crit rate: both come from the same gear stat.
-const DIRECT_HIT = 1.25
-const critMultiplier = (rate: number) => 1.35 + rate
+export const DIRECT_HIT = 1.25
+export const critMultiplier = (rate: number) => 1.35 + rate
 // For splitting a bar when the gear's crit rate isn't known
 const TYPICAL_CRIT_RATE = 0.25
 
@@ -235,6 +235,11 @@ export type Discrepancy = {
 }
 
 export const phaseRdps = (phase: PhaseData) => rdpsOf(phase.entries, phase.activeTime)
+export const phaseAdps = ({ entries, activeTime }: PhaseData) =>
+  perSecond(
+    entries.reduce((sum, e) => sum + toNum(e.totalADPS), 0),
+    activeTime,
+  )
 
 // Phases this close in length are the same stretch of the fight
 export const sameLength = (a: number, b: number) => Math.abs(a / b - 1) < 0.05

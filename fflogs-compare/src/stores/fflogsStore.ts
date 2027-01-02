@@ -6,10 +6,12 @@ import { characterArgs, characterKey, characterLabel, fflogsToken, type FFLogsCh
 import * as ql from '@/api/useQuery'
 import {
   activeTime,
+  deathTimes,
   fightsWith,
   gearRates,
   isUploader,
   parseCasts,
+  parseHits,
   phaseRanges,
   totalGraph,
   type CastEvent,
@@ -19,6 +21,7 @@ import { EMBOLDEN_HITS, EMBOLDEN_PARTY, emboldenBoost, type EmboldenBoost } from
 import type {
   Cast,
   CharacterRankings,
+  DamageLog,
   EncounterPhases,
   EncounterZone,
   Fight,
@@ -228,6 +231,45 @@ export const useFFLogsStore = defineStore('fflogs', () => {
     return { procs: procs.data as RedMageLog['procs'], deaths: own.map((d) => d.timestamp) }
   }
 
+  // When everyone in a fight died and got up. Without it the comparison still works, so it's undefined when it can't be loaded.
+  async function fetchDeaths(code: string, { id, startTime, endTime }: Fight) {
+    try {
+      const data = await ofFight('deaths', { code, fightIDs: [id], startTime, endTime }, (v) => tracked((token) => ql.fetchDeaths(token, v)))
+      const { deaths, raised } = data.reportData.report
+      const times = (events: unknown, type: string, playerID: number) =>
+        (events as { type: string; timestamp: number; targetID: number }[])
+          .filter((e) => e.type === type && e.targetID === playerID)
+          .map((e) => e.timestamp)
+      return (playerID: number, casts: Cast[]) =>
+        deathTimes(times(deaths.data, 'death', playerID), times(raised.data, 'applybuff', playerID), casts, endTime)
+    } catch {
+      return undefined
+    }
+  }
+
+  // Every hit of a player's fight
+  async function fetchHits({ source, ranges }: PlayerFight): Promise<DamageLog> {
+    const { code, fightID, playerID } = source
+    const variables = { code, fightIDs: [fightID], startTime: ranges[0]!.startTime, endTime: ranges.at(-1)!.endTime, sourceID: playerID }
+    return ofFight('hits', variables, async (v) => {
+      const log: DamageLog = { start: 0, hits: [] }
+      let startTime: number | null = v.startTime
+      while (startTime !== null) {
+        const from: number = startTime
+        const { report } = (await tracked((token) => ql.fetchHits(token, { ...v, startTime: from }))).reportData
+        // The level is only at the fight's start
+        if (from === v.startTime) {
+          log.start = report.startTime + from
+          log.region = (report.region as typeof report.region | null)?.compactName
+          log.level = (report.combatantInfo.data as CombatantInfo[])[0]?.level
+        }
+        log.hits.push(...parseHits(report.hits.data as ReportEvent[], playerID))
+        startTime = report.hits.nextPageTimestamp as number | null
+      }
+      return log
+    })
+  }
+
   // What one Embolden of a Red Mage added
   async function fetchEmbolden(player: PlayerFight, embolden: Cast): Promise<EmboldenBoost> {
     const { source, ranges } = player
@@ -248,8 +290,9 @@ export const useFFLogsStore = defineStore('fflogs', () => {
     player: { id: number; name: string; type: string },
   ): Promise<PlayerFight> {
     const ranges = phaseRanges(fight, phaseNames)
-    const [casts, redMage, ...phases] = await Promise.all([
+    const [casts, deathsOf, redMage, ...phases] = await Promise.all([
       fetchCasts(code, fight, player.id),
+      fetchDeaths(code, fight),
       player.type === 'RedMage' ? fetchRedMage(code, fight, player.id) : undefined,
       ...ranges.map(async (range): Promise<[number, PhaseData]> => {
         const [table, graph] = await Promise.all([fetchPlayerTable(code, fight, player.id, range), fetchPlayerGraph(code, fight, player.id, range)])
@@ -257,7 +300,8 @@ export const useFFLogsStore = defineStore('fflogs', () => {
       }),
     ])
     const source = { code, fightID: fight.id, playerID: player.id }
-    return { name: player.name, source, ranges, phases: Object.fromEntries(phases), redMage, ...casts }
+    const deaths = deathsOf?.(player.id, casts.casts)
+    return { name: player.name, job: player.type, source, ranges, phases: Object.fromEntries(phases), redMage, deaths, ...casts }
   }
 
   async function selectPlayer(code: string, fight: Fight, player?: PlayerDetails) {
@@ -451,6 +495,7 @@ export const useFFLogsStore = defineStore('fflogs', () => {
     fetchFight,
     fetchPlayerTable,
     fetchPlayerFight,
+    fetchHits,
     fetchEmbolden,
     selectPlayer,
     fetchTopPlayers,

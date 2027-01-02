@@ -21,8 +21,10 @@
       </div>
       <!-- Wide enough for six digits, so the bars line up from card to card -->
       <div class="min-w-24 text-right">
-        <div class="text-2xl leading-7 font-semibold tabular-nums">{{ Math.round(summary[metric]).toLocaleString() }}</div>
-        <a-typography-text type="secondary" class="block text-xs!">{{ metric }}</a-typography-text>
+        <div class="text-2xl leading-7 font-semibold tabular-nums">{{ shown.text }}</div>
+        <a-tooltip :title="shown.about">
+          <a-typography-text type="secondary" class="block text-xs!">{{ shown.label }}</a-typography-text>
+        </a-tooltip>
       </div>
     </div>
   </div>
@@ -30,15 +32,20 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { PlayerSummary } from '@/types/fflogs'
+import type { PlayerFight, PlayerSummary } from '@/types/fflogs'
+import { loadedPotency } from './bigPlayerView/usePotency'
+import { figureOf } from './metricFigure'
 import { useDpsMetric } from './useDpsMetric'
 
 // The rate that fills a bar: few players get past it, and up to 100% the differences would hardly show
 const FULL_BAR_RATE = 0.5
 
-const props = defineProps<{ playerName: string; playerSubType: string; summary: PlayerSummary }>()
+// fight: of a player who is being compared, for their potency
+const props = defineProps<{ playerName: string; playerSubType: string; summary: PlayerSummary; fight?: PlayerFight }>()
 
 const metric = useDpsMetric()
+// Every hit of a fight has to load for the potency, so only the players being compared have one
+const shown = computed(() => figureOf(metric.value, props.summary, props.fight && loadedPotency(props.fight)))
 const rates = computed(() => [
   { label: 'Crit', rate: props.summary.crit },
   { label: 'DH', rate: props.summary.directHit },

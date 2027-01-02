@@ -53,7 +53,7 @@ export interface ReportEvent {
   unmitigatedAmount: number // damage before mitigation
   directHit?: boolean // was it a direct hit
   multiplier: number // buff multiplier e.g. 1.05 = 5% buff active
-  bonusPercent?: number // direct hit bonus %
+  bonusPercent?: number // how much of its potency came from a combo or positional
   buffs?: string // dot-separated list of active buff IDs e.g. "1000049.1000851."
   tick?: boolean // true = DoT tick
 }
@@ -164,6 +164,7 @@ export interface TableData {
 }
 
 export interface PlayerSummary {
+  activeTime: number // ms the player could deal damage
   totalDamage: number
   rDPS: number
   aDPS: number
@@ -273,6 +274,7 @@ export interface HitRates {
 // One player's whole fight, as the comparison needs it
 export interface PlayerFight {
   name: string
+  job: string
   // Where it's from, to load more of it
   source: { code: string; fightID: number; playerID: number }
   ranges: PhaseRange[]
@@ -280,6 +282,34 @@ export interface PlayerFight {
   casts: Cast[]
   rates?: HitRates // expected from their gear; missing when FF Logs doesn't know
   redMage?: RedMageLog // only for that job
+  deaths?: Death[] // missing when they couldn't be loaded
+}
+
+// From dying until getting back up, or the end of the fight, in the report's time (ms)
+export interface Death {
+  start: number
+  end: number
+}
+
+// A hit of a player or their pet, as their potency needs it
+export interface LoggedHit {
+  name: string
+  time: number
+  own: boolean // false: their pet's
+  damage: number // without buffs and mitigation
+  isCrit?: boolean
+  directHit?: boolean
+  tick?: boolean
+  bonusPercent?: number // how much of its potency came from a combo or positional
+  packet?: number // the same for everything one use hit
+}
+
+// Every hit of one player's fight
+export interface DamageLog {
+  start: number // when the fight was
+  region?: string // of the report
+  level?: number // the one the fight synced them to
+  hits: LoggedHit[]
 }
 
 export interface RedMageLog {

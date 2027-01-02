@@ -1,0 +1,32 @@
+# Every hit of one player and their pets, for the potency they did. combatantInfo has the level the fight synced them to.
+query ReportHits($code: String!, $fightIDs: [Int!]!, $startTime: Float!, $endTime: Float!, $sourceID: Int!) {
+  rateLimitData {
+    limitPerHour
+    pointsSpentThisHour
+    pointsResetIn
+  }
+  reportData {
+    report(code: $code) {
+      startTime
+      region {
+        compactName
+      }
+      combatantInfo: events(fightIDs: $fightIDs, startTime: $startTime, endTime: $endTime, sourceID: $sourceID, dataType: CombatantInfo) {
+        data
+      }
+      hits: events(
+        fightIDs: $fightIDs
+        startTime: $startTime
+        endTime: $endTime
+        sourceID: $sourceID
+        dataType: DamageDone
+        filterExpression: "type = 'damage'"
+        useAbilityIDs: false
+        limit: 10000
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}

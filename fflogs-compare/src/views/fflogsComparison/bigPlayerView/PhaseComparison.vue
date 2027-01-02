@@ -1,7 +1,19 @@
 <template>
   <div class="flex flex-col gap-4 pt-2">
     <a-alert v-if="!ownPhase" type="info" show-icon :message="`${ownName}'s log doesn't get to this phase`" />
-    <phase-timeline ref="timeline" :own="own" :own-name="ownName" :own-range="ownRange" :their="their" :their-range="theirRange" :actions="actions" />
+    <phase-timeline ref="timeline" :own="own" :own-name="ownName" :own-range="ownRange" :their="their" :their-range="theirRange" :actions="actions">
+      <!-- Without phases it would be the same as on the cards -->
+      <phase-totals
+        v-if="their.ranges.length > 1"
+        :own="ownSide"
+        :own-fight="own"
+        :own-name="ownName"
+        :own-range="ownRange"
+        :their="theirSide"
+        :their-fight="their"
+        :their-range="theirRange"
+      />
+    </phase-timeline>
     <a-alert v-if="speedNote" type="info" show-icon :message="speedNote.title" :description="speedNote.text" />
     <red-mage-card
       v-if="ownSide && ownRedMage && theirRedMage"
@@ -17,7 +29,7 @@
         <discrepancy-list :rows="discrepancies(ownSide, theirSide, guaranteed)" />
       </div>
       <div class="lg:flex-1 min-w-0">
-        <ability-list :own="ownSide" :their="theirSide" />
+        <ability-list :own="ownSide" :own-fight="own" :own-range="ownRange" :their="theirSide" :their-fight="their" :their-range="theirRange" />
       </div>
     </div>
     <a-alert
@@ -44,6 +56,7 @@ import CooldownList from './CooldownList.vue'
 import CritLuck from './CritLuck.vue'
 import DiscrepancyList from './DiscrepancyList.vue'
 import PhaseTimeline from './PhaseTimeline.vue'
+import PhaseTotals from './PhaseTotals.vue'
 import RedMageCard from './RedMageCard.vue'
 
 const props = defineProps<{ phaseID: number; own: PlayerFight; ownName: string; their: PlayerFight; guaranteed: Guaranteed }>()

@@ -1,18 +1,19 @@
-// The DPS shown on every player card, the one picked last, kept in this browser
+// What the player cards and the abilities of a comparison show, the one picked last, kept in this browser
 import { ref, watch } from 'vue'
 
-export const dpsMetrics = ['rDPS', 'aDPS'] as const
-type DpsMetric = (typeof dpsMetrics)[number]
+export const dpsMetrics = ['rDPS', 'aDPS', 'Potency'] as const
+export type DpsMetric = (typeof dpsMetrics)[number]
 
 const METRIC_KEY = 'compare-dps-metric'
 
 function savedMetric(): DpsMetric {
   try {
-    if (localStorage.getItem(METRIC_KEY) === 'aDPS') return 'aDPS'
+    const saved = localStorage.getItem(METRIC_KEY)
+    return dpsMetrics.find((metric) => metric === saved) ?? 'rDPS'
   } catch {
     // Storage unavailable: use the default
+    return 'rDPS'
   }
-  return 'rDPS'
 }
 
 const metric = ref(savedMetric())

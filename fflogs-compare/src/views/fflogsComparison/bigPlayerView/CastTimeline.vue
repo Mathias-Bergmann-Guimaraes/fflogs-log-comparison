@@ -63,6 +63,21 @@
               }"
               :title="`${formatClock(idle.start)}: ${formatSeconds(idle.end - idle.start)} without a GCD`"
             />
+            <div
+              v-for="death in lane.deaths"
+              :key="`death-${death.start}`"
+              class="absolute flex items-end overflow-hidden rounded-xs px-1 text-xs"
+              :style="{
+                left: `${x(death.start)}px`,
+                width: `${x(death.end - death.start)}px`,
+                top: `${lane.top}px`,
+                height: `${ROW + ICON}px`,
+                background: lane.deadColor,
+              }"
+              :title="deathLabel(lane.name, death)"
+            >
+              Dead
+            </div>
             <img
               v-for="(cast, i) in lane.casts"
               :key="i"
@@ -102,10 +117,10 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { actionIcon } from '@/api/xivActions'
 import { gcdPace, idleTimes, totalTime, type Actions } from '@/stores/fflogsAnalysis'
-import { castsIn, formatClock, formatSeconds } from '@/stores/fflogsUtils'
+import { castsIn, deathLabel, deathsIn, formatClock, formatSeconds } from '@/stores/fflogsUtils'
 import { emboldenTimes } from '@/stores/redMage'
 import type { Cast, PhaseRange, PlayerFight } from '@/types/fflogs'
-import { emboldenColor, emboldenOutline, emboldenPickedColor, idleColor, ownColor, theirColor } from '../colors'
+import { emboldenColor, emboldenOutline, emboldenPickedColor, idleColor, ownColor, ownDeadColor, theirColor, theirDeadColor } from '../colors'
 import EmboldenPanel from './EmboldenPanel.vue'
 import { MARGIN_LEFT, MARGIN_RIGHT, TICK, type Marked, type View } from './timeAxis'
 import { useEmbolden } from './useEmbolden'
@@ -195,13 +210,14 @@ defineExpose({ wheel })
 // Both phases start at 0, so the same moment of the fight is at the same place. at: when it was in the report.
 const fromStart = <T extends { start: number; end: number }>(times: T[], range: PhaseRange): (T & { at: number })[] =>
   times.map((t) => ({ ...t, at: t.start, start: t.start - range.startTime, end: t.end - range.startTime }))
-const laneOf = (casts: Cast[], range: PhaseRange) => ({
+const laneOf = ({ casts, deaths }: PlayerFight, range: PhaseRange) => ({
+  deaths: deathsIn(deaths, range),
   all: fromStart(castsIn(casts, range), range),
   emboldens: fromStart(emboldenTimes(casts, range), range),
 })
 type LaneCast = Cast & { at: number }
-const ownLane = computed(() => laneOf(props.own.casts, props.ownRange))
-const theirLane = computed(() => laneOf(props.their.casts, props.theirRange))
+const ownLane = computed(() => laneOf(props.own, props.ownRange))
+const theirLane = computed(() => laneOf(props.their, props.theirRange))
 
 const length = computed(() => Math.max(props.ownRange.endTime - props.ownRange.startTime, props.theirRange.endTime - props.theirRange.startTime))
 const width = computed(() => x(length.value) + ICON)
@@ -228,15 +244,15 @@ function placedGcds(gcds: LaneCast[]) {
 const lanes = computed(() => {
   const known = props.actions
   return [
-    { name: props.ownName, fight: props.own, color: ownColor, ...ownLane.value },
-    { name: props.their.name, fight: props.their, color: theirColor, ...theirLane.value },
-  ].map(({ name, fight, color, all, emboldens }, i) => {
+    { name: props.ownName, fight: props.own, color: ownColor, deadColor: ownDeadColor, ...ownLane.value },
+    { name: props.their.name, fight: props.their, color: theirColor, deadColor: theirDeadColor, ...theirLane.value },
+  ].map(({ all, ...lane }, i) => {
     const isGcd = (cast: Cast) => !!known?.[cast.guid]?.gcd
     const gcds = all.filter(isGcd)
     const weaves = all.filter((cast) => !isGcd(cast))
     // Without knowing which are GCDs, both rows are for everything
     const casts = known ? [...placedGcds(gcds), ...placed(weaves, weaveSize.value, [1])] : placed(all, weaveSize.value, [0, 1])
-    return { name, fight, color, casts, emboldens, idle: known ? idleTimes(all, known) : [], top: AXIS + i * LANE }
+    return { ...lane, casts, idle: known ? idleTimes(all, known) : [], top: AXIS + i * LANE }
   })
 })
 

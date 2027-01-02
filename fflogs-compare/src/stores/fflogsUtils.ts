@@ -2,12 +2,14 @@ import type {
   Ability,
   AbilityEvent,
   Cast,
+  Death,
   EncounterPhases,
   Fight,
   FoundReport,
   GraphData,
   HitDetail,
   HitRates,
+  LoggedHit,
   PhaseRange,
   PlayerSummary,
   ReportEvent,
@@ -93,6 +95,7 @@ export function summarize(table: TableData): PlayerSummary {
   const crits = countHits(all.filter(isCrit))
 
   return {
+    activeTime: time,
     totalDamage: sum((e) => e.total),
     rDPS: perSecond(
       sum((e) => toNum(e.totalRDPS)),
@@ -122,6 +125,22 @@ export function totalGraph(graph: GraphData): [number, number][] {
   return total?.data.map((dps, i) => [(i * total.pointInterval) / 1000, dps]) ?? []
 }
 
+// Without the hits that did nothing: to an enemy that couldn't be hurt, or the ticks of a DoT on one that's already dead
+export const parseHits = (events: ReportEvent[], playerID: number): LoggedHit[] =>
+  events
+    .filter((e) => e.type === 'damage' && e.amount)
+    .map((e) => ({
+      name: e.ability.name,
+      time: e.timestamp,
+      own: e.sourceID === playerID,
+      damage: Math.round(e.unmitigatedAmount / (e.multiplier || 1)),
+      ...(e.hitType === 2 && { isCrit: true }),
+      ...(e.directHit && { directHit: true }),
+      ...(e.tick && { tick: true }),
+      ...(e.bonusPercent && { bonusPercent: e.bonusPercent }),
+      packet: e.packetID,
+    }))
+
 export type CastEvent = { type: string; timestamp: number; ability: Ability }
 
 // A cast with a cast time is two events, begincast and cast; an interrupted one has only the first and isn't listed
@@ -139,7 +158,24 @@ export function parseCasts(events: CastEvent[]): Cast[] {
   return casts
 }
 
-export type CombatantInfo = { simulatedCrit?: number; simulatedDirectHit?: number }
+// died, raised: when the player did and was. Not every way to get up has to show as a raise, but acting takes being up.
+export function deathTimes(died: number[], raised: number[], casts: Cast[], fightEnd: number): Death[] {
+  const ups = [...raised, ...casts.map((c) => c.start)].sort((a, b) => a - b)
+  const deaths: Death[] = []
+  for (const start of [...died].sort((a, b) => a - b)) {
+    if (start < (deaths.at(-1)?.end ?? 0)) continue
+    deaths.push({ start, end: ups.find((time) => time > start) ?? fightEnd })
+  }
+  return deaths
+}
+
+// The part of each that's in a phase, in ms from its start
+export const deathsIn = (deaths: Death[] = [], { startTime, endTime }: PhaseRange): Death[] =>
+  deaths
+    .filter((d) => d.start < endTime && d.end > startTime)
+    .map((d) => ({ start: Math.max(d.start, startTime) - startTime, end: Math.min(d.end, endTime) - startTime }))
+
+export type CombatantInfo = { level?: number; simulatedCrit?: number; simulatedDirectHit?: number }
 
 // The chance to crit and direct hit FF Logs works out from the gear
 export const gearRates = (info: CombatantInfo | undefined): HitRates | undefined =>
@@ -157,6 +193,9 @@ export function formatLongClock(ms: number) {
   const two = (n: number) => String(n).padStart(2, '0')
   return `${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`
 }
+
+export const deathLabel = (name: string, { start, end }: Death) =>
+  `${name} dead, ${formatClock(start)} to ${formatClock(end)} (${formatSeconds(end - start)})`
 
 // The Savage and Normal versions of a boss have the same encounter ID and name
 type Boss = { encounterID: number; difficulty: number }
@@ -204,15 +243,23 @@ export function groupBy<T, K>(items: readonly T[], key: (item: T) => K): Map<K, 
 
 export const formatSeconds = (ms: number | undefined) => (ms === undefined ? '–' : `${(ms / 1000).toFixed(1)}s`)
 
-// A signed, rounded rDPS difference
-export function formatGap(value: number | undefined) {
+const roundTo = (value: number, decimals: number) => Math.round(value * 10 ** decimals) / 10 ** decimals
+
+export const formatNumber = (value: number, decimals = 0) =>
+  value.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+
+// A signed, rounded rDPS or potency difference
+export function formatGap(value: number | undefined, decimals = 0) {
   if (value === undefined) return '–'
-  const rounded = Math.round(value)
-  return `${rounded > 0 ? '+' : rounded < 0 ? '−' : ''}${Math.abs(rounded).toLocaleString()}`
+  const rounded = roundTo(value, decimals)
+  return `${rounded > 0 ? '+' : rounded < 0 ? '−' : ''}${formatNumber(Math.abs(rounded), decimals)}`
 }
 
 // Ant's text type for one: green ahead, red behind
-export const gapType = (value: number) => (Math.round(value) > 0 ? 'success' : Math.round(value) < 0 ? 'danger' : undefined)
+export function gapType(value: number | undefined, decimals = 0) {
+  const rounded = roundTo(value ?? 0, decimals)
+  return rounded > 0 ? 'success' : rounded < 0 ? 'danger' : undefined
+}
 
 export const castsIn = (casts: Cast[], range: PhaseRange) => casts.filter((c) => c.start >= range.startTime && c.start < range.endTime)
 

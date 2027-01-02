@@ -6,7 +6,7 @@
         <a-button size="small" @click="emit('close')">Close</a-button>
       </a-space>
     </template>
-    <player-header :player-name="playerName" :player-sub-type="playerSubType" :summary="playerSummaryData" class="mb-4" />
+    <player-header :player-name="playerName" :player-sub-type="playerSubType" :summary="playerSummaryData" :fight="their" class="mb-4" />
 
     <a-alert v-if="error ?? store.selectedPlayerError" type="error" show-icon :message="error ?? store.selectedPlayerError" />
     <a-skeleton v-else-if="!their || !own" active class="pt-2" />
