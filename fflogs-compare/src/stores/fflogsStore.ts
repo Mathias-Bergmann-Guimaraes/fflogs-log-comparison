@@ -229,7 +229,8 @@ export const useFFLogsStore = defineStore('fflogs', () => {
   }
 
   // What one Embolden of a Red Mage added
-  async function fetchEmbolden({ source, casts, ranges }: PlayerFight, embolden: Cast): Promise<EmboldenBoost> {
+  async function fetchEmbolden(player: PlayerFight, embolden: Cast): Promise<EmboldenBoost> {
+    const { source, ranges } = player
     const { code, fightID, playerID } = source
     const until = (ms: number) => Math.min(embolden.start + ms, ranges.at(-1)!.endTime)
     const variables = { startTime: embolden.start, hitsEndTime: until(EMBOLDEN_HITS), endTime: until(EMBOLDEN_PARTY) }
@@ -237,7 +238,7 @@ export const useFFLogsStore = defineStore('fflogs', () => {
       tracked((token) => ql.fetchEmbolden(token, v)),
     )
     const { hits, table } = data.reportData.report
-    return emboldenBoost(casts, hits.data as ReportEvent[], (table as { data: TableData }).data)
+    return emboldenBoost(player, hits.data as ReportEvent[], (table as { data: TableData }).data)
   }
 
   async function fetchPlayerFight(

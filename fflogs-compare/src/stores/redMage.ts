@@ -108,6 +108,41 @@ const EMBOLDEN_BONUS = 1.1
 export const EMBOLDEN_HITS = EMBOLDEN + 4000
 export const EMBOLDEN_PARTY = EMBOLDEN + 40_000
 
+// Of the spells at level 100 since patch 7.4, which also gave Embolden its 10%. From the official job guide.
+const POTENCIES: Record<string, number> = {
+  'Jolt III': 360,
+  'Verthunder III': 440,
+  'Veraero III': 440,
+  Verfire: 380,
+  Verstone: 380,
+  'Verthunder II': 140,
+  'Veraero II': 140,
+  Impact: 210,
+  'Grand Impact': 600,
+  'Enchanted Riposte': 340,
+  'Enchanted Zwerchhau': 190,
+  'Enchanted Redoublement': 190,
+  'Enchanted Reprise': 420,
+  'Enchanted Moulinet': 130,
+  'Enchanted Moulinet Deux': 140,
+  'Enchanted Moulinet Trois': 150,
+  Verflare: 650,
+  Verholy: 650,
+  Scorch: 750,
+  Resolution: 850,
+  'Vice of Thorns': 950,
+  Prefulgence: 1200,
+}
+const COMBO_POTENCIES: Record<string, number> = { 'Enchanted Zwerchhau': 380, 'Enchanted Redoublement': 560 }
+// These do 55% less to every enemy but the first
+const FALLOFF_SPELLS = ['Grand Impact', 'Verflare', 'Verholy', 'Scorch', 'Resolution', 'Vice of Thorns', 'Prefulgence']
+const FALLOFF = 0.45
+const ACCELERATION = 20_000
+const ACCELERATED_IMPACT = 50
+const ACCELERATED = ['Verthunder III', 'Veraero III', 'Impact']
+// Single target spells without a combo, cast all fight long
+const FILLERS = ['Jolt III', 'Verthunder III', 'Veraero III', 'Verfire', 'Verstone']
+
 export type BoostedAbility = { name: string; icon: string; uses: number; damage: number; added: number }
 export type EmboldenBoost = {
   abilities: BoostedAbility[] // biggest first
@@ -115,27 +150,71 @@ export type EmboldenBoost = {
   damage: number // of those, with the bonus
   added: number // how much of it was the bonus
   party: number // damage it added for everyone else
+  // The same in potency, without the bonus in damage's. Missing when it isn't known for every ability, or below level 96.
+  potency?: { damage: number; added: number; party?: number }
+}
+
+// Whether Acceleration made an Impact stronger: it goes to the first of these spells after it
+function isAccelerated(impact: Cast, casts: Cast[]) {
+  const last = casts.filter((c) => c.start < impact.start && (c.name === 'Acceleration' || ACCELERATED.includes(c.name))).at(-1)
+  return last?.name === 'Acceleration' && impact.start - last.start < ACCELERATION
+}
+
+// Of an ability's hits by these casts of it
+function potencyOf(name: string, hits: ReportEvent[], own: Cast[], casts: Cast[]): number | undefined {
+  const potency = POTENCIES[name]
+  if (!potency) return
+  if (FALLOFF_SPELLS.includes(name)) return potency * (own.length + FALLOFF * (hits.length - own.length))
+  const combo = COMBO_POTENCIES[name]
+  // FF Logs gives the hits of a combo a bonus
+  if (combo) return hits.reduce((sum, hit) => sum + (hit.bonusPercent ? combo : potency), 0)
+  if (name !== 'Impact') return potency * hits.length
+  return hits.reduce((sum, hit) => {
+    const cast = own.filter((c) => c.end <= hit.timestamp).at(-1)
+    return sum + potency + (cast && isAccelerated(cast, casts) ? ACCELERATED_IMPACT : 0)
+  }, 0)
+}
+
+// What a potency of theirs does without Embolden, over the whole fight so that one lucky crit doesn't matter
+function damagePerPotency({ casts, phases }: PlayerFight) {
+  const emboldens = casts.filter((c) => c.name === 'Embolden')
+  const isBoosted = (cast: Cast) => emboldens.some((e) => cast.end >= e.start && cast.end < e.start + EMBOLDEN)
+  const fillers = casts.filter((c) => FILLERS.includes(c.name))
+  const potency = fillers.reduce((sum, c) => sum + POTENCIES[c.name]! * (isBoosted(c) ? EMBOLDEN_BONUS : 1), 0)
+  const entries = Object.values(phases).flatMap((phase) => phase.entries)
+  return potency && entries.filter((e) => FILLERS.includes(e.name)).reduce((sum, e) => sum + e.total, 0) / potency
 }
 
 // What an Embolden added, by the buffs FF Logs lists for each hit: physical ones never have it, and neither does a spell
 // that was already on its way when it was cast.
-export function emboldenBoost(casts: Cast[], events: ReportEvent[], table: TableData): EmboldenBoost {
+export function emboldenBoost(fight: PlayerFight, events: ReportEvent[], table: TableData): EmboldenBoost {
   const hits = events.filter((e) => e.type === 'damage' && e.buffs?.split('.').includes(EMBOLDEN_BUFF))
+  const { casts } = fight
   const boosted = new Set<Cast>()
+  // Lower levels have other potencies, and no Grand Impact
+  let potency: number | undefined = casts.some((c) => c.name === 'Grand Impact') ? 0 : undefined
   const abilities = [...groupBy(hits, (hit) => hit.ability.name)].map(([name, group]): BoostedAbility => {
     // Each hit is of the last cast before it landed. One cast can hit several enemies.
     const own = new Set(group.flatMap((hit) => casts.filter((c) => c.name === name && c.end <= hit.timestamp).at(-1) ?? []))
     own.forEach((cast) => boosted.add(cast))
+    const ofAbility = potencyOf(name, group, [...own], casts)
+    potency = potency === undefined || ofAbility === undefined ? undefined : potency + ofAbility
     const damage = group.reduce((sum, hit) => sum + hit.amount, 0)
     return { name, icon: group[0]!.ability.abilityIcon, uses: own.size, damage, added: damage - damage / EMBOLDEN_BONUS }
   })
   const given = (table.entries ?? []).filter((entry) => entry.name === 'Embolden')
+  const party = given.reduce((sum, entry) => sum + toNum(entry.totalRDPSGiven), 0)
+  const perPotency = damagePerPotency(fight)
   return {
     abilities: abilities.sort((a, b) => b.damage - a.damage),
     casts: [...boosted],
     damage: abilities.reduce((sum, a) => sum + a.damage, 0),
     added: abilities.reduce((sum, a) => sum + a.added, 0),
-    party: given.reduce((sum, entry) => sum + toNum(entry.totalRDPSGiven), 0),
+    party,
+    potency:
+      potency === undefined
+        ? undefined
+        : { damage: potency, added: potency * (EMBOLDEN_BONUS - 1), party: perPotency ? party / perPotency : undefined },
   }
 }
 
